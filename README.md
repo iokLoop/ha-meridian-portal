@@ -11,7 +11,7 @@ Other co-ops on the same portal should work by entering their portal address.
 - **Hourly energy (kWh)** as a long-term statistic for the **Energy dashboard**, with history backfilled
   (90 days of daily data, and by default 30 days of hourly data). Days without hourly data are recorded
   as one daily total at 23:00; hours are never invented.
-- **Energy cost** as a long-term statistic in your Home Assistant currency, priced hour by hour at each
+- **Energy cost** as a long-term statistic in US dollars, priced hour by hour at each
   bill period's rate (bill amount / kWh). The portal reports the balance due, which can include credits or
   arrears, so periods whose rate falls outside 0.05–0.30 per kWh use the next valid bill; days after the
   last bill use the latest rate. It is an estimate, not your bill.
