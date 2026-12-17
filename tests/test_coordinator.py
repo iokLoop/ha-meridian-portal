@@ -178,6 +178,10 @@ async def test_setup_creates_sensors(hass, entry, portal, stats):
     assert by_key["Example Co-op Heating degree days"].state == "24.0"
     bill = by_key["Example Co-op Last bill amount"]
     assert bill.state == "96.92"
+    cost = by_key["Example Co-op Last day cost"]
+    assert float(cost.state) == pytest.approx(42 * 96.92 / 683, abs=0.01)  # after the last bill: latest rate
+    assert cost.attributes["date"] == "2026-12-16"
+    assert cost.attributes["rate"] == pytest.approx(96.92 / 683, abs=1e-4)
     assert bill.attributes["period_start"] == "2026-11-04"
     assert bill.attributes["due"] == "2026-12-25"
     assert by_key["Example Co-op Last bill energy"].state == "683"

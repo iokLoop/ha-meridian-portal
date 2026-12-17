@@ -155,7 +155,7 @@ def test_stored_day_that_no_longer_matches_is_reopened():
     assert day not in History.from_dict(h.to_dict()).complete
 
 
-from custom_components.meridian_portal.history import cost_points  # noqa: E402
+from custom_components.meridian_portal.history import bill_rate, cost_points  # noqa: E402
 from custom_components.meridian_portal.models import Bill  # noqa: E402
 
 NOV = Bill(date(2026, 10, 5), date(2026, 11, 4), Decimal("461"), Decimal("76.93"), None)   # 0.1669 $/kWh
@@ -188,3 +188,10 @@ def test_cost_skips_a_bill_whose_rate_is_not_a_price():
 
 def test_no_cost_without_bills():
     assert cost_points(_history((date(2026, 12, 16), "42")), TZ, []) == []
+
+
+def test_bill_rate_for_a_day():
+    assert bill_rate([NOV, DEC], date(2026, 11, 20)) == Decimal("96.92") / Decimal("683")
+    assert bill_rate([NOV, DEC], date(2026, 12, 16)) == Decimal("96.92") / Decimal("683")
+    assert bill_rate([CREDIT, NOV], date(2026, 9, 20)) == Decimal("76.93") / Decimal("461")
+    assert bill_rate([CREDIT], date(2026, 9, 20)) is None

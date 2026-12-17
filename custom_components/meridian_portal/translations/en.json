@@ -73,6 +73,9 @@
       "average_usage": {
         "name": "Average daily usage"
       },
+      "last_day_cost": {
+        "name": "Last day cost"
+      },
       "last_bill_amount": {
         "name": "Last bill amount"
       },
