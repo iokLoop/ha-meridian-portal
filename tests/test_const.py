@@ -9,8 +9,8 @@ ROOT = Path(__file__).parents[1] / "custom_components" / "meridian_portal"
 
 
 def test_known_portals():
-    assert KNOWN_PORTALS["owen_electric"] == ("Owen Electric Cooperative", "https://billing.owenelectric.com")
-    assert KNOWN_PORTALS["york_electric"] == ("York Electric Cooperative", "https://www2.yorkelectric.net")
+    assert KNOWN_PORTALS["owen_electric"] == ("Owen Electric Cooperative", "https://billing.owenelectric.com", "America/New_York")
+    assert KNOWN_PORTALS["york_electric"] == ("York Electric Cooperative", "https://www2.yorkelectric.net", "America/New_York")
 
 
 def test_manifest():

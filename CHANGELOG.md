@@ -7,5 +7,7 @@
 - Statistics are re-imported once per start.
 - Co-op weather (hourly temperature statistic; daily temperature and degree-day sensors).
 - Meter reading and bill sensors (amount, kWh, billing period, due date). Bill history is checked only when the next bill is due.
-- Known portals: Owen Electric Cooperative, York Electric Cooperative; any Meridian portal by address.
+- Known portals: Owen Electric Cooperative, York Electric Cooperative (each with its time zone); any Meridian portal by address, using Home Assistant's time zone.
+- Diagnostics download with credentials, account number and meter readings left out.
+- Last day cost, billing cycle (days, kWh, cost so far) and projected bill sensors.
 - Account ids read from the portal page (fixes HTTP 500 on portals that need a zero-padded member key).

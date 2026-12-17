@@ -59,8 +59,9 @@ class MeridianPortalConfigFlow(ConfigFlow, domain=DOMAIN):
                 if portal == CUSTOM_PORTAL:
                     origin = normalize_origin(user_input.get(CONF_URL) or "")
                     title = origin.removeprefix("https://")
+                    timezone = self.hass.config.time_zone
                 else:
-                    title, origin = KNOWN_PORTALS[portal]
+                    title, origin, timezone = KNOWN_PORTALS[portal]
             except ValueError:
                 errors["base"] = "invalid_url"
             else:
@@ -73,10 +74,10 @@ class MeridianPortalConfigFlow(ConfigFlow, domain=DOMAIN):
                         CONF_ORIGIN: origin,
                         CONF_USERNAME: user_input[CONF_USERNAME],
                         CONF_PASSWORD: user_input[CONF_PASSWORD],
-                    })
+                    }, options={CONF_TIMEZONE: timezone})
         schema = vol.Schema({
             vol.Required(CONF_PORTAL, default="owen_electric"): vol.In(
-                {key: name for key, (name, _) in KNOWN_PORTALS.items()} | {CUSTOM_PORTAL: "Other Meridian portal"}),
+                {key: name for key, (name, _, _) in KNOWN_PORTALS.items()} | {CUSTOM_PORTAL: "Other Meridian portal"}),
             vol.Optional(CONF_URL): str,
             vol.Required(CONF_USERNAME): str,
             vol.Required(CONF_PASSWORD): PASSWORD,

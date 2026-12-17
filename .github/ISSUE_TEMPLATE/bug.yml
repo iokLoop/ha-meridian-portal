@@ -1,0 +1,22 @@
+name: Bug report
+description: Something does not work.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Attach the diagnostics file. Do not paste credentials, account numbers, bills or raw portal responses."
+  - type: input
+    id: portal
+    attributes: {label: Portal address}
+    validations: {required: true}
+  - type: input
+    id: versions
+    attributes: {label: Integration and Home Assistant versions}
+    validations: {required: true}
+  - type: textarea
+    id: what
+    attributes: {label: What happened, and what you expected}
+    validations: {required: true}
+  - type: textarea
+    id: logs
+    attributes: {label: Relevant log lines (credentials removed), render: text}

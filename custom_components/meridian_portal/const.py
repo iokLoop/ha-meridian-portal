@@ -4,10 +4,11 @@ from datetime import timedelta
 
 DOMAIN = "meridian_portal"
 
-# key -> (display name, portal origin)
-KNOWN_PORTALS: dict[str, tuple[str, str]] = {
-    "owen_electric": ("Owen Electric Cooperative", "https://billing.owenelectric.com"),
-    "york_electric": ("York Electric Cooperative", "https://www2.yorkelectric.net"),
+# key -> (display name, portal origin, IANA time zone of the co-op's meters).
+# Only portals confirmed to work belong here; others go in the README's "Reported" table.
+KNOWN_PORTALS: dict[str, tuple[str, str, str]] = {
+    "owen_electric": ("Owen Electric Cooperative", "https://billing.owenelectric.com", "America/New_York"),
+    "york_electric": ("York Electric Cooperative", "https://www2.yorkelectric.net", "America/New_York"),
 }
 
 CONF_PORTAL = "portal"

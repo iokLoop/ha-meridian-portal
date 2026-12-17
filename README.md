@@ -26,6 +26,39 @@ The integration checks every 6 hours.
 Open your co-op's "pay bill" or "my account" site. If the address contains `/onlineportal/` and the
 page footer says **"Copyright … Meridian Cooperative"**, it is a Meridian portal.
 
+### Confirmed portals (in the co-op list)
+| Co-op | State | Portal |
+|---|---|---|
+| Owen Electric Cooperative | KY | `https://billing.owenelectric.com` |
+| York Electric Cooperative | SC | `https://www2.yorkelectric.net` |
+
+### Reported Meridian portals (untested)
+These co-ops appear to use the same portal, according to public pages. Nobody has confirmed the
+integration with them yet: choose **Other Meridian portal** and paste the address. If it works, please
+[tell us](../../issues/new?template=add-coop.yml) so it can move to the list above.
+
+| Co-op | State | Portal |
+|---|---|---|
+| Aiken Electric Cooperative | SC | `https://billing.aikenco-op.org` |
+| Central Alabama Electric Cooperative | AL | `https://onlinebilling.caec.com` |
+| Coast Electric Power Association | MS | `https://billing.coastelectric.coop` |
+| Cuivre River Electric Cooperative | MO | `https://billing.cuivre.com` |
+| Duck River EMC | TN | `https://billing.dremc.com` |
+| Hart EMC | GA | `https://olb.hartemc.com` |
+| Jefferson Energy Cooperative | GA | `https://onlinebilling.jec.coop` |
+| Magic Valley Electric Cooperative | TX | `https://billing.magicvalley.coop` |
+| Meriwether Lewis Electric Cooperative | TN | `https://billing.mlec.com` |
+| Mid-South Electric Cooperative | TX | `https://billing.midsouthsynergy.com` |
+| Mitchell EMC | GA | `https://billpay.mitchellemc.com` |
+| Okefenoke REMC | GA | `https://oremcsecure.net` |
+| Oregon Trail Electric Cooperative | OR | `https://ebill.otec.coop` |
+| Tri-County Electric Cooperative | SC | `https://billing.tce.coop` |
+| Union Power Cooperative | NC | `https://services.union-power.com` |
+| Walton EMC | GA | `https://billing.waltonemc.com` |
+| `onlinebilling.beci.org` (co-op not identified) | — | `https://onlinebilling.beci.org` |
+
+Some co-ops only publish monthly usage; then the hourly and daily statistics stay empty.
+
 ## Install
 1. In HACS, add this repository as a **custom repository** (category: Integration) and install **Meridian Portal**.
 2. Restart Home Assistant.
@@ -44,8 +77,16 @@ an account number, the error suggests the other format. The integration never re
 its own: repeated failures can trigger the portal's captcha or lock your account.
 
 ### Options
-- **Meter timezone** (default `America/New_York`).
+- **Meter timezone**: set from the co-op list, or Home Assistant's own time zone for **Other**.
 - **Days of hourly history to fetch** (0–90, default 30). Backfill is fetched in small, spaced batches.
+
+## Reporting a problem
+Open an [issue](../../issues/new/choose) and attach the **diagnostics** file
+(**Settings → Devices & services → Meridian Portal → ⋮ → Download diagnostics**). It leaves out your
+username, password, account number and meter readings. Never paste portal responses or bills.
+
+## Contributing
+See [CONTRIBUTING.md](CONTRIBUTING.md). Every change is reviewed by the maintainer before it is merged.
 
 ## Limits
 - If the portal asks for a verification code (MFA) or a captcha, updates stop and Home Assistant asks you to

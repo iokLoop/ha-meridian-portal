@@ -42,6 +42,7 @@ async def test_user_flow_known_portal(hass, portal):
     assert result["title"] == "Owen Electric Cooperative"
     assert result["data"] == {CONF_ORIGIN: OWEN, CONF_USERNAME: "123456001", CONF_PASSWORD: "secret"}
     assert result["result"].unique_id == account_key(OWEN, IDS.mbrsep)
+    assert result["options"] == {CONF_TIMEZONE: "America/New_York"}
     assert cls.call_args.args[1] == OWEN
     instance.account.assert_awaited_once()
     instance.daily.assert_awaited_once()
@@ -52,6 +53,12 @@ async def test_user_flow_custom_url(hass, portal):
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_ORIGIN] == "https://other.example"
     assert result["title"] == "other.example"
+
+
+async def test_custom_portal_uses_home_assistant_timezone(hass, portal):
+    await hass.config.async_set_time_zone("America/Chicago")
+    result = await _start(hass, **{CONF_PORTAL: "custom", CONF_URL: "https://other.example"})
+    assert result["options"] == {CONF_TIMEZONE: "America/Chicago"}
 
 
 async def test_user_flow_rejects_http(hass, portal):

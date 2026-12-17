@@ -1,0 +1,31 @@
+name: Add my co-op
+description: My co-op's Meridian portal works with "Other Meridian portal".
+labels: [co-op]
+body:
+  - type: markdown
+    attributes:
+      value: "Do not include your username, account number, bills or portal responses."
+  - type: input
+    id: coop
+    attributes: {label: Co-op name}
+    validations: {required: true}
+  - type: input
+    id: state
+    attributes: {label: State}
+    validations: {required: true}
+  - type: input
+    id: portal
+    attributes: {label: Portal address, placeholder: "https://billing.example.coop"}
+    validations: {required: true}
+  - type: input
+    id: timezone
+    attributes: {label: Time zone of the co-op, placeholder: America/Chicago}
+    validations: {required: true}
+  - type: checkboxes
+    id: works
+    attributes:
+      label: What works
+      options:
+        - label: Daily energy
+        - label: Hourly energy
+        - label: Bills
