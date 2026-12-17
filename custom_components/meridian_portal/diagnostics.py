@@ -14,13 +14,17 @@ TO_REDACT = {CONF_USERNAME, CONF_PASSWORD, "unique_id"}
 
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
     """Shape of what the integration holds; no credentials, account numbers or meter readings."""
-    coordinator = entry.runtime_data
+    redacted = async_redact_data({"title": entry.title, "unique_id": entry.unique_id,
+                                  "data": dict(entry.data), "options": dict(entry.options)}, TO_REDACT)
+    coordinator = getattr(entry, "runtime_data", None)
+    if coordinator is None:  # setup failed: still useful to see the entry
+        return {"entry": redacted, "loaded": False}
     history = coordinator.history
     daily = sorted(history.daily)
     bills = coordinator.bills
     return {
-        "entry": async_redact_data({"title": entry.title, "unique_id": entry.unique_id,
-                                    "data": dict(entry.data), "options": dict(entry.options)}, TO_REDACT),
+        "entry": redacted,
+        "loaded": True,
         "timezone": coordinator.tz.key,
         "last_update_success": coordinator.last_update_success,
         "history": {

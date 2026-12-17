@@ -28,8 +28,9 @@ def test_energy_uses_hourly_when_available():
     h.merge_daily([daily(A, "24"), daily(B, "30")])
     h.merge_hourly(A, hours(A), True)
     points = h.energy_points(TZ)
-    # zero baseline, 24 hourly points for A, one 23:00 lump for B
-    assert len(points) == 1 + 24 + 1
+    # zero baseline, 24 hourly points for A; B is lumped at 23:00 but still writes every hour
+    assert len(points) == 1 + 24 + 24
+    assert [p["sum"] for p in points[25:48]] == [24] * 23
     assert points[0]["sum"] == 0
     assert points[1]["start"] == hours(A)[0].start
     assert points[24]["sum"] == 24
@@ -53,7 +54,8 @@ def test_partial_hourly_day_falls_back_to_daily():
     h.merge_daily([daily(B, "30")])
     h.merge_hourly(B, hours(B)[:10], False)
     points = h.energy_points(TZ)
-    assert len(points) == 2 and points[-1]["sum"] == 30
+    assert len(points) == 1 + 24 and points[-1]["sum"] == 30
+    assert {p["sum"] for p in points[:-1]} == {0}
 
 
 def test_incomplete_day_refetched():
@@ -211,4 +213,39 @@ def test_billing_cycle_since_the_last_meter_read():
 
 def test_no_billing_cycle_without_bills_or_days():
     assert billing_cycle(_history((date(2026, 12, 16), "42")), []) is None
-    assert billing_cycle(_history((date(2026, 12, 2), "42")), [DEC]) is None  # nothing after the read yet
+    assert billing_cycle(_history(), [DEC]) is None
+
+
+def test_lumped_day_writes_every_local_hour_across_dst():
+    spring, fall = date(2026, 3, 8), date(2026, 11, 1)
+    h = History()
+    h.merge_daily([daily(spring, "23"), daily(fall, "25")])
+    points = h.energy_points(TZ)[1:]
+    assert len(points) == 23 + 25
+    assert points[22]["start"] == datetime(2026, 3, 8, 23, tzinfo=TZ) and points[22]["sum"] == 23
+    assert points[-1]["start"] == datetime(2026, 11, 1, 23, tzinfo=TZ) and points[-1]["sum"] == 48
+    assert {p["sum"] for p in points[:22]} == {0}
+
+
+def test_reopened_day_overwrites_its_old_hourly_sums():
+    h = History()
+    h.merge_daily([daily(A, "24"), daily(B, "42")])
+    h.merge_hourly(A, hours(A), True)
+    h.merge_hourly(B, hours(B, "1.75"), True)  # 42: complete
+    stored = h.to_dict()
+    stored["hourly"][B.isoformat()] = [[s, "0.5", t] for s, _, t in stored["hourly"][B.isoformat()]]
+    reopened = History.from_dict(stored)  # hours now add up to 12, daily says 42
+    starts = {p["start"] for p in reopened.energy_points(TZ)}
+    assert {r.start for r in hours(B)} <= {s.astimezone(UTC) for s in starts}
+
+
+def test_billing_cycle_right_after_a_meter_read_is_zero():
+    c = billing_cycle(_history((date(2026, 12, 2), "42"), (date(2026, 12, 3), "42")), [NOV, DEC])
+    assert (c.start, c.days, c.kwh, c.cost, c.projected) == (date(2026, 12, 4), 0, 0, 0, 0)
+
+
+def test_billing_cycle_projects_from_days_with_data():
+    h = _history((date(2026, 12, 4), "30"), (date(2026, 12, 6), "30"))  # 12/05 missing
+    c = billing_cycle(h, [NOV, DEC])
+    assert c.days == 3
+    assert float(c.projected) == pytest.approx(60 * 96.92 / 683 / 2 * 29)

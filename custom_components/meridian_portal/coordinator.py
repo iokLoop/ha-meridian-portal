@@ -154,7 +154,7 @@ class MeridianCoordinator(DataUpdateCoordinator[MeridianData]):
         if cost := cost_points(self.history, self.tz, self.bills):
             async_add_external_statistics(self.hass, {
                 "source": DOMAIN, "statistic_id": f"{DOMAIN}:{self.stat_id}_cost", "name": f"{name} cost",
-                "unit_of_measurement": self.hass.config.currency, "unit_class": None,
+                "unit_of_measurement": "USD", "unit_class": None,
                 "has_sum": True, "mean_type": StatisticMeanType.NONE,
             }, cost)
         if temperature := self.history.temperature_points():

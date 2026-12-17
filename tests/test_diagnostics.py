@@ -43,3 +43,12 @@ async def test_diagnostics_redacts_secrets(hass):
     assert diag["history"]["last_daily"] == "2026-12-16"
     assert diag["bills"]["count"] == 1
     assert diag["bills"]["latest_period_end"] == "2026-12-03"
+
+
+async def test_diagnostics_when_setup_failed(hass):
+    entry = MockConfigEntry(domain=DOMAIN, title="Example", unique_id=f"x|{ACCOUNT}",
+                            data={CONF_ORIGIN: "https://billing.example.com", CONF_USERNAME: "u", CONF_PASSWORD: "p"})
+    entry.add_to_hass(hass)
+    diag = await async_get_config_entry_diagnostics(hass, entry)
+    assert diag["loaded"] is False
+    assert ACCOUNT not in json.dumps(diag)

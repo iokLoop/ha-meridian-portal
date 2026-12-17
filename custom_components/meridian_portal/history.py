@@ -1,7 +1,7 @@
 """Readings kept between updates, and the statistics built from them."""
 
 from dataclasses import asdict, dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -73,13 +73,21 @@ class History:
         return self.daily[max(self.daily)] if self.daily else None
 
     def increments(self, tz: ZoneInfo) -> list[tuple[date, datetime, Decimal]]:
-        """(day, start, kWh): hourly for complete days, else one 23:00 lump per day."""
+        """(day, start, kWh): hourly for complete days; otherwise the daily total at 23:00.
+
+        A lumped day still yields every local hour (zero until 23:00), so re-importing overwrites any
+        hourly sums the recorder kept from when the day was complete.
+        """
         result: list[tuple[date, datetime, Decimal]] = []
         for day in sorted(set(self.daily) | self.complete):
             if day in self.complete:
                 result += [(day, r.start, r.kwh) for r in self.hourly[day]]
-            else:
-                result.append((day, datetime.combine(day, time(23), tzinfo=tz), self.daily[day].kwh))
+                continue
+            start = datetime.combine(day, time(0), tzinfo=tz).astimezone(UTC)
+            end = datetime.combine(day + timedelta(days=1), time(0), tzinfo=tz).astimezone(UTC)
+            hours = int((end - start) / timedelta(hours=1))
+            result += [(day, start + timedelta(hours=h), Decimal(0)) for h in range(hours - 1)]
+            result.append((day, datetime.combine(day, time(23), tzinfo=tz), self.daily[day].kwh))
         return result
 
     def energy_points(self, tz: ZoneInfo) -> list[dict[str, Any]]:
@@ -178,10 +186,11 @@ class BillingCycle:
     kwh: Decimal
     cost: Decimal
     length: int  # days in the last bill's period, used to project this one
+    data_days: int = 0  # days in the cycle the portal has published
 
     @property
     def projected(self) -> Decimal:
-        return self.cost / self.days * self.length
+        return self.cost / self.data_days * self.length if self.data_days else Decimal(0)
 
 
 def billing_cycle(history: History, bills: list[Bill]) -> BillingCycle | None:
@@ -189,11 +198,11 @@ def billing_cycle(history: History, bills: list[Bill]) -> BillingCycle | None:
         return None
     last = max(bills, key=lambda b: b.period_end)
     days = [r for d, r in sorted(history.daily.items()) if last.period_end < d <= latest.day]
-    rate = bill_rate(bills, latest.day)
-    if not days or rate is None:
+    if bill_rate(bills, latest.day) is None:
         return None
     kwh = sum((r.kwh for r in days), Decimal(0))
     cost = sum((r.kwh * bill_rate(bills, r.day) for r in days), Decimal(0))
     length = (last.period_end - last.period_start).days if last.period_start else 30
     start = last.period_end + timedelta(days=1)
-    return BillingCycle(start, latest.day, (latest.day - last.period_end).days, kwh, cost, length)
+    through = max(latest.day, last.period_end)
+    return BillingCycle(start, through, (through - last.period_end).days, kwh, cost, length, len(days))

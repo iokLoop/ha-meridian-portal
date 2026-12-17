@@ -225,7 +225,7 @@ async def test_remove_entry_clears_statistics(hass, entry, portal, stats):
         await async_remove_entry(hass, entry)
     cleared = rec.return_value.async_clear_statistics.call_args.args[0]
     sid = entry.entry_id.lower()
-    assert set(cleared) == {f"{DOMAIN}:{sid}_energy", f"{DOMAIN}:{sid}_temperature"}
+    assert set(cleared) == {f"{DOMAIN}:{sid}_energy", f"{DOMAIN}:{sid}_temperature", f"{DOMAIN}:{sid}_cost"}
 
 
 async def test_bills_only_checked_when_next_bill_is_due(hass, entry, portal, stats):
@@ -273,8 +273,8 @@ async def test_stored_history_is_published_again_after_restart(hass, entry, port
         "energy", "temperature", "cost"}
 
 
-async def test_cost_statistic_in_the_home_currency(hass, entry, portal, stats):
-    hass.config.currency = "USD"
+async def test_cost_statistic_in_usd(hass, entry, portal, stats):
+    hass.config.currency = "EUR"  # bills are in USD whatever Home Assistant's currency is
     coordinator = await _coordinator(hass, entry)
     await coordinator.async_refresh()
     meta, points = next(c.args[1:] for c in stats.call_args_list if c.args[1]["statistic_id"].endswith("_cost"))

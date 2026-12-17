@@ -40,5 +40,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Forget the account's statistics and stored history."""
     sid = entry.entry_id.lower()
-    get_instance(hass).async_clear_statistics([f"{DOMAIN}:{sid}_energy", f"{DOMAIN}:{sid}_temperature"])
+    get_instance(hass).async_clear_statistics([f"{DOMAIN}:{sid}_energy", f"{DOMAIN}:{sid}_temperature", f"{DOMAIN}:{sid}_cost"])
     await Store(hass, 1, f"{DOMAIN}.{sid}").async_remove()
