@@ -30,6 +30,8 @@ from .portal import MeridianPortal, PortalAuthError
 
 _LOGGER = logging.getLogger(__name__)
 RECENT_DAYS = 7
+# Meters are read about every 30 days and the bill follows a few days later.
+BILL_CHECK_AFTER = timedelta(days=28)
 
 
 def _today(tz: ZoneInfo) -> date:
@@ -61,6 +63,14 @@ class MeridianCoordinator(DataUpdateCoordinator[MeridianData]):
         self.history = History()
         self.bills: list[Bill] = []
         self.bills_fetched: date | None = None
+
+    def _bill_due(self, today: date) -> bool:
+        """Bills come monthly: ask once when none is known, then daily from BILL_CHECK_AFTER the last read."""
+        if self.bills_fetched == today:
+            return False
+        if not self.bills:
+            return True
+        return today >= self.bills[0].period_end + BILL_CHECK_AFTER
 
     def _store_data(self) -> dict[str, Any]:
         return {
@@ -103,7 +113,7 @@ class MeridianCoordinator(DataUpdateCoordinator[MeridianData]):
                 if day not in self.history.complete:
                     _LOGGER.debug("No complete hourly data yet for %s", day)
                 changed = True  # attempts are stored
-            if self.bills_fetched != today:
+            if self._bill_due(today):
                 self.bills_fetched = today
                 try:
                     bills = await self.portal.bills()

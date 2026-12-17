@@ -206,3 +206,15 @@ async def test_remove_entry_clears_statistics(hass, entry, portal, stats):
     cleared = rec.return_value.async_clear_statistics.call_args.args[0]
     sid = entry.entry_id.lower()
     assert set(cleared) == {f"{DOMAIN}:{sid}_energy", f"{DOMAIN}:{sid}_temperature"}
+
+
+async def test_bills_only_checked_when_next_bill_is_due(hass, entry, portal, stats):
+    coordinator = await _coordinator(hass, entry)
+    await coordinator._async_update_data()  # no bills known yet: fetched
+    assert portal.bills.await_count == 1
+    with patch("custom_components.meridian_portal.coordinator._today", return_value=date(2026, 12, 20)):
+        await coordinator._async_update_data()  # last read 12/03: next bill not due yet
+    assert portal.bills.await_count == 1
+    with patch("custom_components.meridian_portal.coordinator._today", return_value=date(2026, 12, 31)):
+        await coordinator._async_update_data()  # 28 days after the last read: check
+    assert portal.bills.await_count == 2
