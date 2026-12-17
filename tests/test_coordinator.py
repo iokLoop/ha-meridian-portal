@@ -240,6 +240,7 @@ async def test_statistics_reach_the_real_recorder(hass, entry, portal):
     ids = {s["statistic_id"] for s in await get_instance(hass).async_add_executor_job(list_statistic_ids, hass)}
     assert f"{DOMAIN}:{coordinator.stat_id}_energy" in ids
     assert f"{DOMAIN}:{coordinator.stat_id}_temperature" in ids
+    assert f"{DOMAIN}:{coordinator.stat_id}_cost" in ids
 
 
 async def test_stored_history_is_published_again_after_restart(hass, entry, portal, stats):
@@ -257,4 +258,16 @@ async def test_stored_history_is_published_again_after_restart(hass, entry, port
     portal.daily.side_effect = lambda first, last: []
     portal.interval.side_effect = lambda s, e: []
     await second.async_refresh()
-    assert {call.args[1]["statistic_id"].rsplit("_", 1)[1] for call in stats.call_args_list} == {"energy", "temperature"}
+    assert {call.args[1]["statistic_id"].rsplit("_", 1)[1] for call in stats.call_args_list} == {
+        "energy", "temperature", "cost"}
+
+
+async def test_cost_statistic_in_the_home_currency(hass, entry, portal, stats):
+    hass.config.currency = "USD"
+    coordinator = await _coordinator(hass, entry)
+    await coordinator.async_refresh()
+    meta, points = next(c.args[1:] for c in stats.call_args_list if c.args[1]["statistic_id"].endswith("_cost"))
+    assert meta["unit_of_measurement"] == "USD"
+    assert meta["unit_class"] is None and meta["has_sum"] is True
+    assert meta["name"] == "Example Co-op cost"
+    assert points[-1]["sum"] > 0

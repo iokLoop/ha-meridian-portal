@@ -11,6 +11,10 @@ Other co-ops on the same portal should work by entering their portal address.
 - **Hourly energy (kWh)** as a long-term statistic for the **Energy dashboard**, with history backfilled
   (90 days of daily data, and by default 30 days of hourly data). Days without hourly data are recorded
   as one daily total at 23:00; hours are never invented.
+- **Energy cost** as a long-term statistic in your Home Assistant currency, priced hour by hour at each
+  bill period's rate (bill amount / kWh). The portal reports the balance due, which can include credits or
+  arrears, so periods whose rate falls outside 0.05–0.30 per kWh use the next valid bill; days after the
+  last bill use the latest rate. It is an estimate, not your bill.
 - **Co-op weather** as an hourly temperature statistic.
 - **Sensors:** last day energy, meter reading, average/high/low temperature, heating and cooling
   degree days, average daily usage, last bill amount and last bill energy (with billing period and due date).
@@ -29,7 +33,9 @@ page footer says **"Copyright … Meridian Cooperative"**, it is a Meridian port
 4. Pick your co-op, or **Other Meridian portal** and paste its address
    (for example `https://billing.example.com/onlineportal`).
 5. Enter the username and password you use on the portal.
-6. In **Settings → Dashboards → Energy**, add the statistic **"<your co-op> energy"** as grid consumption.
+6. In **Settings → Dashboards → Energy**, add the statistic **"<your co-op> energy"** as grid consumption
+   (search for "energy" or "meridian": the picker does not search external statistic names). For cost,
+   choose **"Use an entity tracking the total costs"** and pick **"<your co-op> cost"**.
 
 ### Username format
 Use exactly what you type on the website. Some co-ops use the account number with a dash

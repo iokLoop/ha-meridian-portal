@@ -6,13 +6,15 @@ from decimal import Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from .models import DailyReading, HourlyReading
+from .models import Bill, DailyReading, HourlyReading
 
 
 MAX_ATTEMPTS = 3
 RECENT_DAYS = 3
 # Daily totals are whole kWh; allow for that rounding when checking the hourly sum.
 DAILY_ROUNDING = Decimal(1)
+# A bill's amount is the balance due, which can carry credits or arrears. Only rates in this range are prices.
+MIN_RATE, MAX_RATE = Decimal("0.05"), Decimal("0.30")
 
 
 class History:
@@ -70,14 +72,19 @@ class History:
     def latest_daily(self) -> DailyReading | None:
         return self.daily[max(self.daily)] if self.daily else None
 
-    def energy_points(self, tz: ZoneInfo) -> list[dict[str, Any]]:
-        """Cumulative kWh: hourly for complete days, else one 23:00 point per day."""
-        increments: list[tuple[datetime, Decimal]] = []
+    def increments(self, tz: ZoneInfo) -> list[tuple[date, datetime, Decimal]]:
+        """(day, start, kWh): hourly for complete days, else one 23:00 lump per day."""
+        result: list[tuple[date, datetime, Decimal]] = []
         for day in sorted(set(self.daily) | self.complete):
             if day in self.complete:
-                increments += [(r.start, r.kwh) for r in self.hourly[day]]
+                result += [(day, r.start, r.kwh) for r in self.hourly[day]]
             else:
-                increments.append((datetime.combine(day, time(23), tzinfo=tz), self.daily[day].kwh))
+                result.append((day, datetime.combine(day, time(23), tzinfo=tz), self.daily[day].kwh))
+        return result
+
+    def energy_points(self, tz: ZoneInfo) -> list[dict[str, Any]]:
+        """Cumulative kWh: hourly for complete days, else one 23:00 point per day."""
+        increments = [(start, kwh) for _, start, kwh in self.increments(tz)]
         if not increments:
             return []
         total = Decimal(0)
@@ -131,3 +138,32 @@ class History:
         }
         history.attempts = {date.fromisoformat(day): n for day, n in data.get("attempts", {}).items()}
         return history
+
+
+def _rate(bill: Bill) -> Decimal | None:
+    if bill.kwh <= 0:
+        return None
+    rate = bill.amount / bill.kwh
+    return rate if MIN_RATE <= rate <= MAX_RATE else None
+
+
+def cost_points(history: History, tz: ZoneInfo, bills: list[Bill]) -> list[dict[str, Any]]:
+    """Cumulative cost on the same hours as energy_points, at each bill period's rate (amount / kWh).
+
+    A day belongs to the bill whose meter-read period ends on or after it; days after the last bill use
+    the latest rate. Bills whose rate is not a plausible price are skipped in favour of the next valid one.
+    """
+    rated = sorted(((b.period_end, r) for b in bills if (r := _rate(b)) is not None))
+    increments = history.increments(tz)
+    if not rated or not increments:
+        return []
+
+    def rate_for(day: date) -> Decimal:
+        return next((r for end, r in rated if end >= day), rated[-1][1])
+
+    total = Decimal(0)
+    points = [{"start": increments[0][1] - timedelta(hours=1), "state": 0.0, "sum": 0.0}]
+    for day, start, kwh in increments:
+        total += kwh * rate_for(day)
+        points.append({"start": start, "state": float(total), "sum": float(total)})
+    return points

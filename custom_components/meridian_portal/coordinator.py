@@ -23,7 +23,7 @@ from .const import (
     BACKLOG_RETRY, CONF_HOURLY_BACKFILL_DAYS, CONF_ORIGIN, CONF_TIMEZONE, DAILY_BACKFILL_DAYS,
     DEFAULT_HOURLY_BACKFILL_DAYS, DEFAULT_TIMEZONE, DOMAIN, MAX_INTERVAL_DAYS_PER_UPDATE, UPDATE_INTERVAL,
 )
-from .history import History
+from .history import History, cost_points
 from .models import Bill, DailyReading, account_key
 from .parse import PortalDataError
 from .portal import MeridianPortal, PortalAuthError
@@ -146,6 +146,12 @@ class MeridianCoordinator(DataUpdateCoordinator[MeridianData]):
                 "unit_of_measurement": UnitOfEnergy.KILO_WATT_HOUR, "unit_class": "energy",
                 "has_sum": True, "mean_type": StatisticMeanType.NONE,
             }, energy)
+        if cost := cost_points(self.history, self.tz, self.bills):
+            async_add_external_statistics(self.hass, {
+                "source": DOMAIN, "statistic_id": f"{DOMAIN}:{self.stat_id}_cost", "name": f"{name} cost",
+                "unit_of_measurement": self.hass.config.currency, "unit_class": None,
+                "has_sum": True, "mean_type": StatisticMeanType.NONE,
+            }, cost)
         if temperature := self.history.temperature_points():
             async_add_external_statistics(self.hass, {
                 "source": DOMAIN, "statistic_id": f"{DOMAIN}:{self.stat_id}_temperature",

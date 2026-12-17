@@ -3,6 +3,8 @@
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 import json
+
+import pytest
 from zoneinfo import ZoneInfo
 
 from custom_components.meridian_portal.history import History
@@ -151,3 +153,38 @@ def test_stored_day_that_no_longer_matches_is_reopened():
     h.hourly[day] = hours(day, "0")
     h.complete.add(day)  # saved by a version without the check
     assert day not in History.from_dict(h.to_dict()).complete
+
+
+from custom_components.meridian_portal.history import cost_points  # noqa: E402
+from custom_components.meridian_portal.models import Bill  # noqa: E402
+
+NOV = Bill(date(2026, 10, 5), date(2026, 11, 4), Decimal("461"), Decimal("76.93"), None)   # 0.1669 $/kWh
+DEC = Bill(date(2026, 11, 4), date(2026, 12, 3), Decimal("683"), Decimal("96.92"), None)   # 0.1419 $/kWh
+CREDIT = Bill(date(2026, 9, 3), date(2026, 10, 5), Decimal("701"), Decimal("-4.24"), None)  # a credit, not a price
+
+
+def _history(*days_kwh):
+    h = History()
+    h.merge_daily([daily(d, k) for d, k in days_kwh])
+    return h
+
+
+def test_cost_uses_the_rate_of_the_bill_period():
+    h = _history((date(2026, 11, 20), "30"), (date(2026, 11, 1), "10"))
+    points = cost_points(h, TZ, [DEC, NOV])
+    assert points[-1]["sum"] == pytest.approx(10 * 76.93 / 461 + 30 * 96.92 / 683)
+    assert [p["start"] for p in points] == [p["start"] for p in h.energy_points(TZ)]
+
+
+def test_cost_after_the_last_bill_uses_the_latest_rate():
+    points = cost_points(_history((date(2026, 12, 16), "42")), TZ, [NOV, DEC])
+    assert points[-1]["sum"] == pytest.approx(42 * 96.92 / 683)
+
+
+def test_cost_skips_a_bill_whose_rate_is_not_a_price():
+    points = cost_points(_history((date(2026, 9, 20), "20")), TZ, [CREDIT, NOV, DEC])
+    assert points[-1]["sum"] == pytest.approx(20 * 76.93 / 461)  # the next valid bill
+
+
+def test_no_cost_without_bills():
+    assert cost_points(_history((date(2026, 12, 16), "42")), TZ, []) == []

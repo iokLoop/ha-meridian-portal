@@ -2,6 +2,9 @@
 
 ## 0.1.0 (unreleased)
 - Hourly and daily energy statistics for the Energy dashboard, with backfill.
+- Energy cost statistic, priced at each bill period's rate.
+- A day's hours count as complete only when they add up to its daily total (the portal pads loading days with zeros).
+- Statistics are re-imported once per start.
 - Co-op weather (hourly temperature statistic; daily temperature and degree-day sensors).
 - Meter reading and bill sensors (amount, kWh, billing period, due date). Bill history is checked only when the next bill is due.
 - Known portals: Owen Electric Cooperative, York Electric Cooperative; any Meridian portal by address.
