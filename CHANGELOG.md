@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.2 (2026-12-17)
+- Spanish translation.
+
 ## 0.1.1 (2026-12-17)
 - Brand icon (shown by HACS and Home Assistant 2026.3+).
 

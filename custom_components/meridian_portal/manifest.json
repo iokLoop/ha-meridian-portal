@@ -9,5 +9,5 @@
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/iokLoop/ha-meridian-portal/issues",
   "requirements": ["beautifulsoup4>=4.14.3,<5"],
-  "version": "0.1.1"
+  "version": "0.1.2"
 }

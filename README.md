@@ -85,6 +85,9 @@ Open an [issue](../../issues/new/choose) and attach the **diagnostics** file
 (**Settings → Devices & services → Meridian Portal → ⋮ → Download diagnostics**). It leaves out your
 username, password, account number and meter readings. Never paste portal responses or bills.
 
+## Languages
+English and Spanish. Translations live in `custom_components/meridian_portal/translations/`; a new language is one file with the same keys as `en.json` (a test checks it).
+
 ## Contributing
 See [CONTRIBUTING.md](CONTRIBUTING.md). Every change is reviewed by the maintainer before it is merged.
 

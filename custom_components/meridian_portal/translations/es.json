@@ -1,0 +1,69 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Portal de socios de Meridian",
+        "description": "Inicia sesión con el mismo usuario y contraseña que usas en la web o la app de tu cooperativa. Si tu cooperativa no aparece, elige \"Other Meridian portal\" y escribe su dirección (por ejemplo {example_url}).",
+        "data": {
+          "portal": "Cooperativa",
+          "url": "Dirección del portal (solo para \"Other Meridian portal\")",
+          "username": "Usuario",
+          "password": "Contraseña"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Vuelve a iniciar sesión",
+        "description": "El portal rechazó el inicio de sesión guardado o pidió una verificación. Si te pide un código, entra primero en la web de la cooperativa y luego escribe aquí tus datos.",
+        "data": {
+          "username": "Usuario",
+          "password": "Contraseña"
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "Escribe la dirección completa del portal. Debe usar https.",
+      "invalid_auth": "No se pudo iniciar sesión. Varios intentos fallidos pueden activar el captcha del portal o bloquear la cuenta.",
+      "invalid_auth_alternate": "No se pudo iniciar sesión. Si tu usuario es un número de cuenta, prueba con {alternate}. Varios intentos fallidos pueden activar el captcha del portal o bloquear la cuenta.",
+      "cannot_connect": "No se pudo conectar con el portal.",
+      "unavailable_data": "Se inició sesión, pero el portal no devolvió datos de consumo que esta integración entienda."
+    },
+    "abort": {
+      "already_configured": "Esta cuenta ya está configurada.",
+      "reauth_successful": "Sesión iniciada de nuevo.",
+      "wrong_account": "Esos datos son de otra cuenta."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opciones del portal de Meridian",
+        "data": {
+          "timezone": "Zona horaria del medidor",
+          "hourly_backfill_days": "Días de historial por hora a descargar (0-90)"
+        }
+      }
+    },
+    "error": {
+      "invalid_timezone": "Zona horaria desconocida. Usa un nombre como America/New_York."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "last_day_energy": {"name": "Energía del último día"},
+      "meter_reading": {"name": "Lectura del medidor"},
+      "average_temperature": {"name": "Temperatura media"},
+      "high_temperature": {"name": "Temperatura máxima"},
+      "low_temperature": {"name": "Temperatura mínima"},
+      "heating_degree_days": {"name": "Grados-día de calefacción"},
+      "cooling_degree_days": {"name": "Grados-día de refrigeración"},
+      "average_usage": {"name": "Consumo medio diario"},
+      "last_day_cost": {"name": "Coste del último día"},
+      "cycle_days": {"name": "Días del ciclo de facturación"},
+      "cycle_energy": {"name": "Energía del ciclo de facturación"},
+      "cycle_cost": {"name": "Coste del ciclo de facturación"},
+      "projected_bill": {"name": "Factura estimada"},
+      "last_bill_amount": {"name": "Importe de la última factura"},
+      "last_bill_energy": {"name": "Energía de la última factura"}
+    }
+  }
+}
