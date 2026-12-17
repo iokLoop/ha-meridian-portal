@@ -11,6 +11,8 @@ from .models import DailyReading, HourlyReading
 
 MAX_ATTEMPTS = 3
 RECENT_DAYS = 3
+# Daily totals are whole kWh; allow for that rounding when checking the hourly sum.
+DAILY_ROUNDING = Decimal(1)
 
 
 class History:
@@ -30,11 +32,19 @@ class History:
                 changed = True
         return changed
 
+    def matches_daily(self, day: date) -> bool:
+        """Hourly rows add up to the day's total. The portal pads a day still loading with 0 kWh hours."""
+        reading = self.daily.get(day)
+        if reading is None or day not in self.hourly:
+            return False
+        return abs(sum((r.kwh for r in self.hourly[day]), Decimal(0)) - reading.kwh) <= DAILY_ROUNDING
+
     def merge_hourly(self, day: date, readings: list[HourlyReading], complete: bool) -> bool:
         if not readings:
             return False
         before = (self.hourly.get(day), day in self.complete)
         self.hourly[day] = sorted(readings, key=lambda r: r.start)
+        complete = complete and self.matches_daily(day)
         if complete:
             self.complete.add(day)
         else:
@@ -116,6 +126,8 @@ class History:
             history.hourly[date.fromisoformat(day)] = [
                 HourlyReading(datetime.fromisoformat(start), Decimal(kwh), temp) for start, kwh, temp in rows
             ]
-        history.complete = {date.fromisoformat(day) for day in data.get("complete", [])}
+        history.complete = {
+            day for day in (date.fromisoformat(d) for d in data.get("complete", [])) if history.matches_daily(day)
+        }
         history.attempts = {date.fromisoformat(day): n for day, n in data.get("attempts", {}).items()}
         return history

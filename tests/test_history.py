@@ -57,6 +57,7 @@ def test_partial_hourly_day_falls_back_to_daily():
 def test_incomplete_day_refetched():
     h = History()
     today = date(2026, 12, 17)
+    h.merge_daily([daily(A, "24")])
     h.merge_hourly(A, hours(A), True)
     h.merge_hourly(B, hours(B)[:10], False)
     missing = h.missing_hourly_days(today, 3)
@@ -90,6 +91,7 @@ def test_temperature_points_hourly_mean():
     h = History()
     readings = hours(A)
     readings[5] = HourlyReading(readings[5].start, readings[5].kwh, None)
+    h.merge_daily([daily(A, "24")])
     h.merge_hourly(A, readings, True)
     points = h.temperature_points()
     assert len(points) == 23
@@ -119,3 +121,33 @@ def test_attempts_round_trip():
     h = History()
     h.record_attempt(A)
     assert History.from_dict(json.loads(json.dumps(h.to_dict()))).attempts == {A: 1}
+
+
+def test_hours_padded_with_zeros_are_not_complete():
+    """Owen returns all 24 rows while the day is still loading, the missing hours as 0."""
+    day = date(2026, 12, 16)
+    h = History()
+    h.merge_daily([daily(day, "42")])
+    loaded = hours(day, "0")
+    loaded[:7] = hours(day, "1.25")[:7]  # 8.75 kWh of 42
+    h.merge_hourly(day, loaded, True)
+    assert day not in h.complete
+    assert h.energy_points(TZ)[-1]["sum"] == 42.0  # the daily lump, not 8.75
+    assert day in h.missing_hourly_days(day + timedelta(days=1), 30)
+
+
+def test_hours_matching_the_rounded_daily_total_are_complete():
+    day = date(2026, 12, 15)
+    h = History()
+    h.merge_daily([daily(day, "51")])
+    h.merge_hourly(day, hours(day, "2.1146"), True)  # 50.75 kWh; Owen rounds the day to 51
+    assert day in h.complete
+
+
+def test_stored_day_that_no_longer_matches_is_reopened():
+    day = date(2026, 12, 16)
+    h = History()
+    h.merge_daily([daily(day, "42")])
+    h.hourly[day] = hours(day, "0")
+    h.complete.add(day)  # saved by a version without the check
+    assert day not in History.from_dict(h.to_dict()).complete

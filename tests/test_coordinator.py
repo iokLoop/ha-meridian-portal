@@ -33,9 +33,18 @@ def daily(day, kwh="30"):
     return DailyReading(day, Decimal(kwh), Decimal("37689"), 41.0, 50.0, 30.0, 24.0, 0.0, Decimal("28"))
 
 
+def kwh(day):
+    return "42" if day == TODAY - timedelta(days=1) else "30"
+
+
 def hours(day):
+    """Hours that add up to the day's total, as the portal sends once a day is loaded."""
     start = datetime(day.year, day.month, day.day, tzinfo=TZ).astimezone(UTC)
-    return [HourlyReading(start + timedelta(hours=h), Decimal("1.25"), 40.0) for h in range(24)]
+    return [HourlyReading(start + timedelta(hours=h), Decimal(kwh(day)) / 24, 40.0) for h in range(24)]
+
+
+def days(first, last):
+    return [daily(first + timedelta(days=i), kwh(first + timedelta(days=i))) for i in range((last - first).days + 1)]
 
 
 BILL = Bill(date(2026, 11, 4), date(2026, 12, 3), Decimal("683"), Decimal("96.92"), date(2026, 12, 25))
@@ -58,7 +67,7 @@ def portal():
          patch("custom_components.meridian_portal.coordinator._today", return_value=TODAY):
         p = cls.return_value
         p.account = AsyncMock(return_value=IDS)
-        p.daily = AsyncMock(return_value=[daily(TODAY - timedelta(days=2)), daily(TODAY - timedelta(days=1), "42")])
+        p.daily = AsyncMock(side_effect=days)
         p.interval = AsyncMock(side_effect=lambda s, e: [(s, hours(s), True)])
         p.bills = AsyncMock(return_value=[BILL])
         yield p
@@ -245,7 +254,7 @@ async def test_stored_history_is_published_again_after_restart(hass, entry, port
 
     second = await _coordinator(hass, entry)
     second.bills_fetched = TODAY  # nothing new from the portal
-    portal.daily.return_value = []
+    portal.daily.side_effect = lambda first, last: []
     portal.interval.side_effect = lambda s, e: []
     await second.async_refresh()
     assert {call.args[1]["statistic_id"].rsplit("_", 1)[1] for call in stats.call_args_list} == {"energy", "temperature"}
