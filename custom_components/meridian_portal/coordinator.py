@@ -23,7 +23,7 @@ from .const import (
     BACKLOG_RETRY, CONF_HOURLY_BACKFILL_DAYS, CONF_ORIGIN, CONF_TIMEZONE, DAILY_BACKFILL_DAYS,
     DEFAULT_HOURLY_BACKFILL_DAYS, DEFAULT_TIMEZONE, DOMAIN, MAX_INTERVAL_DAYS_PER_UPDATE, UPDATE_INTERVAL,
 )
-from .history import History, bill_rate, cost_points
+from .history import BillingCycle, History, bill_rate, billing_cycle, cost_points
 from .models import Bill, DailyReading, account_key
 from .parse import PortalDataError
 from .portal import MeridianPortal, PortalAuthError
@@ -43,6 +43,7 @@ class MeridianData:
     latest: DailyReading | None
     bill: Bill | None
     rate: Decimal | None = None  # price per kWh for the latest day
+    cycle: BillingCycle | None = None
 
 
 class MeridianCoordinator(DataUpdateCoordinator[MeridianData]):
@@ -139,7 +140,8 @@ class MeridianCoordinator(DataUpdateCoordinator[MeridianData]):
             self._publish()
         latest = self.history.latest_daily()
         rate = bill_rate(self.bills, latest.day) if latest else None
-        return MeridianData(latest, self.bills[0] if self.bills else None, rate)
+        return MeridianData(latest, self.bills[0] if self.bills else None, rate,
+                            billing_cycle(self.history, self.bills))
 
     def _publish(self) -> None:
         name = self.config_entry.title

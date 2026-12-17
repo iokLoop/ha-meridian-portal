@@ -76,6 +76,18 @@
       "last_day_cost": {
         "name": "Last day cost"
       },
+      "cycle_days": {
+        "name": "Billing cycle days"
+      },
+      "cycle_energy": {
+        "name": "Billing cycle energy"
+      },
+      "cycle_cost": {
+        "name": "Billing cycle cost"
+      },
+      "projected_bill": {
+        "name": "Projected bill"
+      },
       "last_bill_amount": {
         "name": "Last bill amount"
       },

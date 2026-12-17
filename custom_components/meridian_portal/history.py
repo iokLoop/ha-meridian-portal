@@ -1,6 +1,6 @@
 """Readings kept between updates, and the statistics built from them."""
 
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
@@ -167,3 +167,33 @@ def cost_points(history: History, tz: ZoneInfo, bills: list[Bill]) -> list[dict[
         total += kwh * bill_rate(bills, day)
         points.append({"start": start, "state": float(total), "sum": float(total)})
     return points
+
+
+@dataclass(frozen=True)
+class BillingCycle:
+    """Usage since the last meter read, through the latest day the portal has published."""
+    start: date
+    through: date
+    days: int
+    kwh: Decimal
+    cost: Decimal
+    length: int  # days in the last bill's period, used to project this one
+
+    @property
+    def projected(self) -> Decimal:
+        return self.cost / self.days * self.length
+
+
+def billing_cycle(history: History, bills: list[Bill]) -> BillingCycle | None:
+    if not bills or (latest := history.latest_daily()) is None:
+        return None
+    last = max(bills, key=lambda b: b.period_end)
+    days = [r for d, r in sorted(history.daily.items()) if last.period_end < d <= latest.day]
+    rate = bill_rate(bills, latest.day)
+    if not days or rate is None:
+        return None
+    kwh = sum((r.kwh for r in days), Decimal(0))
+    cost = sum((r.kwh * bill_rate(bills, r.day) for r in days), Decimal(0))
+    length = (last.period_end - last.period_start).days if last.period_start else 30
+    start = last.period_end + timedelta(days=1)
+    return BillingCycle(start, latest.day, (latest.day - last.period_end).days, kwh, cost, length)

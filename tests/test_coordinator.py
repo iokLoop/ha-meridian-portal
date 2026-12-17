@@ -182,6 +182,13 @@ async def test_setup_creates_sensors(hass, entry, portal, stats):
     assert float(cost.state) == pytest.approx(42 * 96.92 / 683, abs=0.01)  # after the last bill: latest rate
     assert cost.attributes["date"] == "2026-12-16"
     assert cost.attributes["rate"] == pytest.approx(96.92 / 683, abs=1e-4)
+    # cycle since the 12/03 read: 12/04..12/16, 30 kWh a day except 42 yesterday
+    assert by_key["Example Co-op Billing cycle days"].state == "13"
+    assert by_key["Example Co-op Billing cycle energy"].state == "402"
+    assert float(by_key["Example Co-op Billing cycle cost"].state) == pytest.approx(402 * 96.92 / 683, abs=0.01)
+    projected = by_key["Example Co-op Projected bill"]
+    assert float(projected.state) == pytest.approx(402 * 96.92 / 683 / 13 * 29, abs=0.01)
+    assert projected.attributes["cycle_start"] == "2026-12-04"
     assert bill.attributes["period_start"] == "2026-11-04"
     assert bill.attributes["due"] == "2026-12-25"
     assert by_key["Example Co-op Last bill energy"].state == "683"

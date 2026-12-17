@@ -8,7 +8,7 @@ from homeassistant.components.sensor import (
     SensorDeviceClass, SensorEntity, SensorEntityDescription, SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import UnitOfEnergy, UnitOfTemperature
+from homeassistant.const import UnitOfEnergy, UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -37,6 +37,17 @@ def _bill(data: MeridianData) -> dict[str, Any]:
         "period_end": b.period_end.isoformat(),
         "due": b.due.isoformat() if b.due else None,
     }
+
+
+def _cycle(data: MeridianData) -> dict[str, Any]:
+    c = data.cycle
+    if c is None:
+        return {}
+    return {"cycle_start": c.start.isoformat(), "through": c.through.isoformat(), "cycle_length": c.length}
+
+
+def _cycle_value(field: str) -> Callable[[MeridianData], Any]:
+    return lambda data: getattr(data.cycle, field) if data.cycle else None
 
 
 def _latest(field: str) -> Callable[[MeridianData], Any]:
@@ -77,6 +88,21 @@ SENSORS = (
                               suggested_display_precision=2,
                               value=lambda d: d.latest.kwh * d.rate if d.latest and d.rate else None,
                               attributes=lambda d: {**_day(d), "rate": round(float(d.rate), 4)} if d.rate else _day(d)),
+    MeridianSensorDescription(key="cycle_days", translation_key="cycle_days",
+                              native_unit_of_measurement=UnitOfTime.DAYS,
+                              value=_cycle_value("days"), attributes=_cycle),
+    MeridianSensorDescription(key="cycle_energy", translation_key="cycle_energy",
+                              device_class=SensorDeviceClass.ENERGY,
+                              native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+                              value=_cycle_value("kwh"), attributes=_cycle),
+    MeridianSensorDescription(key="cycle_cost", translation_key="cycle_cost",
+                              device_class=SensorDeviceClass.MONETARY, native_unit_of_measurement="USD",
+                              suggested_display_precision=2,
+                              value=_cycle_value("cost"), attributes=_cycle),
+    MeridianSensorDescription(key="projected_bill", translation_key="projected_bill",
+                              device_class=SensorDeviceClass.MONETARY, native_unit_of_measurement="USD",
+                              suggested_display_precision=2,
+                              value=_cycle_value("projected"), attributes=_cycle),
     MeridianSensorDescription(key="last_bill_amount", translation_key="last_bill_amount",
                               device_class=SensorDeviceClass.MONETARY, native_unit_of_measurement="USD",
                               value=lambda d: d.bill.amount if d.bill else None, attributes=_bill),

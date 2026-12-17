@@ -195,3 +195,20 @@ def test_bill_rate_for_a_day():
     assert bill_rate([NOV, DEC], date(2026, 12, 16)) == Decimal("96.92") / Decimal("683")
     assert bill_rate([CREDIT, NOV], date(2026, 9, 20)) == Decimal("76.93") / Decimal("461")
     assert bill_rate([CREDIT], date(2026, 9, 20)) is None
+
+
+from custom_components.meridian_portal.history import billing_cycle  # noqa: E402
+
+
+def test_billing_cycle_since_the_last_meter_read():
+    h = _history(*[(date(2026, 12, d), "30") for d in range(1, 17)])  # 12/01..12/16, 30 kWh a day
+    c = billing_cycle(h, [NOV, DEC])
+    assert (c.start, c.through, c.days, c.length) == (date(2026, 12, 4), date(2026, 12, 16), 13, 29)
+    assert c.kwh == Decimal(13 * 30)
+    assert float(c.cost) == pytest.approx(13 * 30 * 96.92 / 683)
+    assert float(c.projected) == pytest.approx(13 * 30 * 96.92 / 683 / 13 * 29)
+
+
+def test_no_billing_cycle_without_bills_or_days():
+    assert billing_cycle(_history((date(2026, 12, 16), "42")), []) is None
+    assert billing_cycle(_history((date(2026, 12, 2), "42")), [DEC]) is None  # nothing after the read yet
