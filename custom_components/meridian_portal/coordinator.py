@@ -51,11 +51,13 @@ class MeridianCoordinator(DataUpdateCoordinator[MeridianData]):
         self.tz = ZoneInfo(entry.options.get(CONF_TIMEZONE, DEFAULT_TIMEZONE))
         self.backfill_days = entry.options.get(CONF_HOURLY_BACKFILL_DAYS, DEFAULT_HOURLY_BACKFILL_DAYS)
         self.key = entry.unique_id
+        # Statistic, entity and storage ids use the entry id: never derived from the account number.
+        self.stat_id = entry.entry_id.lower()
         self.origin = entry.data[CONF_ORIGIN]
         self.session = async_create_clientsession(hass, auto_cleanup=False)
         self.portal = MeridianPortal(self.session, self.origin, entry.data[CONF_USERNAME],
                                      entry.data[CONF_PASSWORD], self.tz)
-        self.store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.{self.key}", private=True)
+        self.store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.{self.stat_id}", private=True)
         self.history = History()
         self.bills: list[Bill] = []
         self.bills_fetched: date | None = None
@@ -92,20 +94,31 @@ class MeridianCoordinator(DataUpdateCoordinator[MeridianData]):
             changed = self.history.merge_daily(await self.portal.daily(first, yesterday))
             missing = self.history.missing_hourly_days(today, self.backfill_days)
             batch = list(reversed(missing))[:MAX_INTERVAL_DAYS_PER_UPDATE]  # newest first
+            progress = False
             for day in batch:
+                self.history.record_attempt(day)
                 for got_day, readings, complete in await self.portal.interval(day, day):
                     changed |= self.history.merge_hourly(got_day, readings, complete)
+                    progress |= complete
+                if day not in self.history.complete:
+                    _LOGGER.debug("No complete hourly data yet for %s", day)
+                changed = True  # attempts are stored
             if self.bills_fetched != today:
-                bills = await self.portal.bills()
                 self.bills_fetched = today
-                if bills != self.bills:
-                    self.bills, changed = bills, True
+                try:
+                    bills = await self.portal.bills()
+                except PortalDataError as err:
+                    _LOGGER.debug("Bill history unavailable: %s", err)
+                else:
+                    if bills != self.bills:
+                        self.bills, changed = bills, True
         except PortalAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except (PortalDataError, ClientError, TimeoutError) as err:
             raise UpdateFailed(str(err)) from err
 
-        self.update_interval = BACKLOG_RETRY if len(missing) > len(batch) else UPDATE_INTERVAL
+        # Hurry through a backlog only while it is making progress.
+        self.update_interval = BACKLOG_RETRY if progress and len(missing) > len(batch) else UPDATE_INTERVAL
         if changed:
             self.store.async_delay_save(self._store_data, 10)
             self._publish()
@@ -115,13 +128,13 @@ class MeridianCoordinator(DataUpdateCoordinator[MeridianData]):
         name = self.config_entry.title
         if energy := self.history.energy_points(self.tz):
             async_add_external_statistics(self.hass, {
-                "source": DOMAIN, "statistic_id": f"{DOMAIN}:{self.key}_energy", "name": f"{name} energy",
+                "source": DOMAIN, "statistic_id": f"{DOMAIN}:{self.stat_id}_energy", "name": f"{name} energy",
                 "unit_of_measurement": UnitOfEnergy.KILO_WATT_HOUR, "unit_class": "energy",
                 "has_sum": True, "mean_type": StatisticMeanType.NONE,
             }, energy)
         if temperature := self.history.temperature_points():
             async_add_external_statistics(self.hass, {
-                "source": DOMAIN, "statistic_id": f"{DOMAIN}:{self.key}_temperature",
+                "source": DOMAIN, "statistic_id": f"{DOMAIN}:{self.stat_id}_temperature",
                 "name": f"{name} temperature", "unit_of_measurement": UnitOfTemperature.FAHRENHEIT,
                 "unit_class": "temperature", "has_sum": False, "mean_type": StatisticMeanType.ARITHMETIC,
             }, temperature)

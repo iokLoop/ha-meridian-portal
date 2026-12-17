@@ -81,8 +81,10 @@ async def test_first_refresh_backfills_daily_90(hass, entry, portal, stats):
     data = await coordinator._async_update_data()
     portal.daily.assert_awaited_once_with(TODAY - timedelta(days=90), TODAY - timedelta(days=1))
     ids = [call.args[1]["statistic_id"] for call in stats.call_args_list]
-    assert f"{DOMAIN}:{KEY}_energy" in ids
-    assert f"{DOMAIN}:{KEY}_temperature" in ids
+    sid = entry.entry_id.lower()
+    assert f"{DOMAIN}:{sid}_energy" in ids
+    assert f"{DOMAIN}:{sid}_temperature" in ids
+    assert not any(KEY in i for i in ids)
     assert data.latest.day == TODAY - timedelta(days=1)
     assert data.bill == BILL
 
@@ -171,3 +173,36 @@ async def test_setup_creates_sensors(hass, entry, portal, stats):
     assert bill.attributes["due"] == "2026-12-25"
     assert by_key["Example Co-op Last bill energy"].state == "683"
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_no_progress_no_fast_retry(hass, entry, portal, stats):
+    portal.interval.side_effect = lambda s, e: [(s, [], False)]
+    coordinator = await _coordinator(hass, entry)
+    await coordinator._async_update_data()
+    assert coordinator.update_interval == UPDATE_INTERVAL
+
+
+async def test_bills_failure_does_not_block_usage(hass, entry, portal, stats):
+    portal.bills.side_effect = PortalDataError("no bills here")
+    coordinator = await _coordinator(hass, entry)
+    data = await coordinator._async_update_data()
+    assert data.latest.day == TODAY - timedelta(days=1)
+    assert data.bill is None
+    await coordinator._async_update_data()
+    portal.bills.assert_awaited_once()  # not retried the same day
+
+
+def test_account_key_is_not_a_plain_hash():
+    import hashlib
+    plain = hashlib.sha256(f"{ORIGIN}|{IDS.mbrsep}".encode()).hexdigest()[:10]
+    assert account_key(ORIGIN, IDS.mbrsep) != plain
+    assert account_key(ORIGIN, IDS.mbrsep) == account_key(ORIGIN, IDS.mbrsep)
+
+
+async def test_remove_entry_clears_statistics(hass, entry, portal, stats):
+    from custom_components.meridian_portal import async_remove_entry
+    with patch("custom_components.meridian_portal.get_instance") as rec:
+        await async_remove_entry(hass, entry)
+    cleared = rec.return_value.async_clear_statistics.call_args.args[0]
+    sid = entry.entry_id.lower()
+    assert set(cleared) == {f"{DOMAIN}:{sid}_energy", f"{DOMAIN}:{sid}_temperature"}

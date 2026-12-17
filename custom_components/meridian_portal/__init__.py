@@ -1,9 +1,12 @@
 """Meridian Portal integration."""
 
+from homeassistant.components.recorder import get_instance
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
 
+from .const import DOMAIN
 from .coordinator import MeridianCoordinator
 
 PLATFORMS = [Platform.SENSOR]
@@ -32,3 +35,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await entry.runtime_data.async_shutdown()
         entry.runtime_data.session.detach()
     return unloaded
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Forget the account's statistics and stored history."""
+    sid = entry.entry_id.lower()
+    get_instance(hass).async_clear_statistics([f"{DOMAIN}:{sid}_energy", f"{DOMAIN}:{sid}_temperature"])
+    await Store(hass, 1, f"{DOMAIN}.{sid}").async_remove()

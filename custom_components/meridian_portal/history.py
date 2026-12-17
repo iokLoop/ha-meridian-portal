@@ -9,6 +9,10 @@ from zoneinfo import ZoneInfo
 from .models import DailyReading, HourlyReading
 
 
+MAX_ATTEMPTS = 3
+RECENT_DAYS = 3
+
+
 class History:
     """Daily and hourly readings by day; hourly days are marked complete or not."""
 
@@ -16,6 +20,7 @@ class History:
         self.daily: dict[date, DailyReading] = {}
         self.hourly: dict[date, list[HourlyReading]] = {}
         self.complete: set[date] = set()
+        self.attempts: dict[date, int] = {}
 
     def merge_daily(self, readings: list[DailyReading]) -> bool:
         changed = False
@@ -36,10 +41,21 @@ class History:
             self.complete.discard(day)
         return before != (self.hourly[day], complete)
 
+    def record_attempt(self, day: date) -> None:
+        self.attempts[day] = self.attempts.get(day, 0) + 1
+
     def missing_hourly_days(self, today: date, backfill_days: int) -> list[date]:
-        """Days in the backfill window that still lack complete hourly data, oldest first."""
+        """Days in the backfill window still lacking complete hourly data, oldest first.
+
+        Days older than RECENT_DAYS are given up after MAX_ATTEMPTS tries (no interval data,
+        or a permanent gap); they keep their daily total.
+        """
         days = (today - timedelta(days=n) for n in range(backfill_days, 0, -1))
-        return [day for day in days if day not in self.complete]
+        return [
+            day for day in days
+            if day not in self.complete
+            and (day >= today - timedelta(days=RECENT_DAYS) or self.attempts.get(day, 0) < MAX_ATTEMPTS)
+        ]
 
     def latest_daily(self) -> DailyReading | None:
         return self.daily[max(self.daily)] if self.daily else None
@@ -85,6 +101,7 @@ class History:
                 for day, readings in self.hourly.items()
             },
             "complete": sorted(day.isoformat() for day in self.complete),
+            "attempts": {day.isoformat(): n for day, n in self.attempts.items()},
         }
 
     @classmethod
@@ -100,4 +117,5 @@ class History:
                 HourlyReading(datetime.fromisoformat(start), Decimal(kwh), temp) for start, kwh, temp in rows
             ]
         history.complete = {date.fromisoformat(day) for day in data.get("complete", [])}
+        history.attempts = {date.fromisoformat(day): n for day, n in data.get("attempts", {}).items()}
         return history

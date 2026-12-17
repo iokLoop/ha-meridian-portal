@@ -159,3 +159,37 @@ def test_normalize_origin(url):
 def test_normalize_origin_rejects_http():
     with pytest.raises(ValueError):
         parse.normalize_origin("http://host")
+
+
+def test_interval_missing_hour_is_incomplete():
+    rows = _hour_rows("12/16/2026", HOURS_24[:5] + HOURS_24[6:])  # 23 rows on a 24-hour day
+    readings, complete = parse.interval(_wrap(Items=rows), TZ)
+    assert len(readings) == 23
+    assert complete is False
+
+
+def test_interval_dst_spring_forward():
+    hours = HOURS_24[:2] + HOURS_24[3:]  # 2027-03-14 has no 02:00
+    readings, complete = parse.interval(_wrap(Items=_hour_rows("03/14/2027", hours)), TZ)
+    assert complete is True
+    assert len({r.start for r in readings}) == 23
+
+
+def test_interval_nonexistent_hour_is_dropped():
+    readings, complete = parse.interval(_wrap(Items=_hour_rows("03/14/2027", HOURS_24)), TZ)
+    starts = [r.start for r in readings]
+    assert len(starts) == len(set(starts)) == 23
+    assert complete is False
+
+
+def test_interval_duplicate_hour_on_normal_day_is_incomplete():
+    rows = _hour_rows("12/16/2026", HOURS_24[:2] + ["01:00 AM"] + HOURS_24[2:])
+    readings, complete = parse.interval(_wrap(Items=rows), TZ)
+    assert len({r.start for r in readings}) == len(readings) == 24
+    assert complete is False
+
+
+def test_bills_session_expired():
+    body = json.dumps({"d": {"errorObject": {"errorid": "1", "errortype": "SessionExpired", "errordesc": "/x"}}})
+    with pytest.raises(parse.SessionExpired):
+        parse.bills(body)

@@ -95,9 +95,9 @@ class MeridianSensor(CoordinatorEntity[MeridianCoordinator], SensorEntity):
     def __init__(self, coordinator: MeridianCoordinator, description: MeridianSensorDescription) -> None:
         super().__init__(coordinator)
         self.entity_description = description
-        self._attr_unique_id = f"{coordinator.key}_{description.key}"
+        self._attr_unique_id = f"{coordinator.stat_id}_{description.key}"
         self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, coordinator.key)},
+            identifiers={(DOMAIN, coordinator.stat_id)},
             name=coordinator.config_entry.title,
             manufacturer="Meridian Cooperative portal",
             entry_type=DeviceEntryType.SERVICE,

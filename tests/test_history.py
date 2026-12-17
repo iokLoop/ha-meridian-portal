@@ -101,3 +101,21 @@ def test_latest_daily():
     assert h.latest_daily() is None
     h.merge_daily([daily(A, "24"), daily(B, "30")])
     assert h.latest_daily().day == B
+
+
+def test_gives_up_on_old_days_after_three_tries():
+    h = History()
+    today = date(2026, 12, 17)
+    old, recent = date(2026, 12, 10), date(2026, 12, 16)
+    for _ in range(3):
+        h.record_attempt(old)
+        h.record_attempt(recent)
+    missing = h.missing_hourly_days(today, 10)
+    assert old not in missing
+    assert recent in missing  # recent days keep being retried
+
+
+def test_attempts_round_trip():
+    h = History()
+    h.record_attempt(A)
+    assert History.from_dict(json.loads(json.dumps(h.to_dict()))).attempts == {A: 1}

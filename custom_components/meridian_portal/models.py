@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
+from functools import lru_cache
 import hashlib
 
 
@@ -43,6 +44,8 @@ class Bill:
     due: date | None
 
 
+@lru_cache(maxsize=16)
 def account_key(origin: str, mbrsep: str) -> str:
-    """Stable id for an account that does not reveal the account number."""
-    return hashlib.sha256(f"{origin}|{mbrsep}".encode()).hexdigest()[:10]
+    """Stable id to recognise an account; slow and salted so the number cannot be brute-forced."""
+    digest = hashlib.pbkdf2_hmac("sha256", f"{origin}|{mbrsep}".encode(), b"meridian_portal.account", 200_000)
+    return digest.hex()[:16]

@@ -123,6 +123,7 @@ async def test_daily_payload_and_result():
 async def test_session_expired_relogs_once():
     session = FakeSession(login_script() + [
         ("POST", portal.API + "GetDailyUsageData", 200, EXPIRED, None),
+        ("GET", USAGE, 302, "", LOGIN),
         ("GET", LOGIN, 200, LOGIN_HTML, None),
         ("POST", LOGIN, 302, "", USAGE),
         ("GET", USAGE, 200, USAGE_HTML, None),
@@ -132,16 +133,27 @@ async def test_session_expired_relogs_once():
     assert session.script == []
 
 
-async def test_session_expired_twice_is_auth_error():
+async def test_session_expired_twice_is_data_error():
     session = FakeSession(login_script() + [
         ("POST", portal.API + "GetDailyUsageData", 200, EXPIRED, None),
+        ("GET", USAGE, 302, "", LOGIN),
         ("GET", LOGIN, 200, LOGIN_HTML, None),
         ("POST", LOGIN, 302, "", USAGE),
         ("GET", USAGE, 200, USAGE_HTML, None),
         ("POST", portal.API + "GetDailyUsageData", 200, EXPIRED, None),
     ])
-    with pytest.raises(portal.PortalAuthError):
+    with pytest.raises(portal.parse.PortalDataError):
         await client(session).daily(date(2026, 12, 16), date(2026, 12, 16))
+
+
+async def test_session_expired_with_valid_login_skips_sign_in():
+    session = FakeSession(login_script() + [
+        ("POST", portal.API + "GetDailyUsageData", 200, EXPIRED, None),
+        ("GET", USAGE, 200, USAGE_HTML, None),
+        ("POST", portal.API + "GetDailyUsageData", 200, daily_body(), None),
+    ])
+    assert len(await client(session).daily(date(2026, 12, 16), date(2026, 12, 16))) == 1
+    assert sum(1 for m, p, _ in session.calls if p == LOGIN) == 2  # only the first sign-in
 
 
 async def test_api_redirected_to_login_counts_as_expired():

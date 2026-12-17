@@ -142,10 +142,13 @@ class MeridianPortal:
                 if attempt:
                     break
                 self._ids = None
-                url, page = await self._login(body if _same_path(url, LOGIN_PATH) else None)
-                if _same_path(url, USAGE_PATH):
-                    self._ids = parse.account_ids(page)
-        raise PortalAuthError("The portal session keeps expiring")
+                if _same_path(url, LOGIN_PATH):
+                    url, page = await self._login(body)
+                    if _same_path(url, USAGE_PATH):
+                        self._ids = parse.account_ids(page)
+                # Otherwise account() reopens the usage page and signs in only if sent to the login page.
+        # Signed in fine, but the API still says expired: a portal problem, not bad credentials.
+        raise parse.PortalDataError("The portal session keeps expiring")
 
     async def daily(self, start: date, end: date) -> list[DailyReading]:
         return await self._call(
