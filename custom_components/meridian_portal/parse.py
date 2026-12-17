@@ -78,6 +78,8 @@ def _decimal(value: object) -> Decimal | None:
     text = str(value if value is not None else "").strip().replace(",", "")
     if text.lower() in _MISSING:
         return None
+    if text.endswith("-") and not text.startswith("-"):
+        text = "-" + text[:-1]  # Meridian writes credits as "3.98-"
     try:
         number = Decimal(text)
     except InvalidOperation as err:

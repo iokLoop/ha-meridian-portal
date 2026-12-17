@@ -194,8 +194,25 @@ async def test_interval_splits_ranges():
 async def test_bills_payload():
     body = json.dumps({"d": {"BillHistory": {"HistoryItems": [
         {"MeterReadDate": "12/03/26", "TotalKwh": "683", "Balance": "96.92", "DueDate": "12/25/26"}]}}})
-    session = FakeSession(login_script() + [("POST", portal.BILLS_PATH, 200, body, None)])
+    session = FakeSession(login_script() + [
+        ("GET", portal.HISTORY_PATH, 200, "<html></html>", None),
+        ("POST", portal.BILLS_PATH, 200, body, None)])
     bills = await client(session).bills()
     assert str(bills[0].amount) == "96.92"
     assert session.calls[-1][2] == {
         "key": "00012345", "mbrSep": "012345-001", "date": "", "from": "pageLoad", "param422": "2", "isPPM": "0"}
+
+
+async def test_bills_open_history_page_again_after_relogin():
+    """The portal only fills BillHistory after the Account-History page was opened in this session."""
+    expired = json.dumps({"d": {"errorObject": {"errortype": "SessionExpired"}}})
+    body = json.dumps({"d": {"BillHistory": {"HistoryItems": []}}})
+    session = FakeSession(login_script() + [
+        ("GET", portal.HISTORY_PATH, 200, "<html></html>", None),
+        ("POST", portal.BILLS_PATH, 200, expired, None),
+    ] + login_script() + [
+        ("GET", portal.HISTORY_PATH, 200, "<html></html>", None),
+        ("POST", portal.BILLS_PATH, 200, body, None),
+    ])
+    assert await client(session).bills() == []
+    assert session.script == []

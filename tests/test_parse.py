@@ -193,3 +193,10 @@ def test_bills_session_expired():
     body = json.dumps({"d": {"errorObject": {"errorid": "1", "errortype": "SessionExpired", "errordesc": "/x"}}})
     with pytest.raises(parse.SessionExpired):
         parse.bills(body)
+
+
+def test_bills_read_trailing_minus_as_credit():
+    """Meridian writes credits with the sign at the end, e.g. "3.98-"."""
+    body = json.dumps({"d": {"BillHistory": {"HistoryItems": [
+        {"MeterReadDate": "12/03/26", "TotalKwh": "683", "Balance": "3.98-", "DueDate": "12/25/26"}]}}})
+    assert str(parse.bills(body)[0].amount) == "-3.98"

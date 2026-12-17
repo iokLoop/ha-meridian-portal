@@ -24,6 +24,8 @@ from .models import AccountIds, Bill, DailyReading, HourlyReading
 LOGIN_PATH = parse.LOGIN_PATH
 USAGE_PATH = "/onlineportal/My-Account/Usage-History"
 API = "/onlineportal/DesktopModules/MeterUsage/API/MeterData.aspx/"
+# The bill API answers with an empty BillHistory until this page has been opened in the session.
+HISTORY_PATH = "/onlineportal/My-Account/Account-History"
 BILLS_PATH = "/onlineportal/DesktopModules/PortalApi/Api/AccountHistoryController.aspx/GetAccountHistory"
 _REDIRECTS = {301, 302, 303, 307, 308}
 _MAX_REDIRECTS = 6
@@ -126,10 +128,14 @@ class MeridianPortal:
         self._ids = parse.account_ids(page)
         return self._ids
 
-    async def _call[T](self, path: str, payload: Callable[[AccountIds], dict], read: Callable[[str], T]) -> T:
-        """POST to the portal, signing in again once if the session expired."""
+    async def _call[T](
+        self, path: str, payload: Callable[[AccountIds], dict], read: Callable[[str], T], open_first: str | None = None
+    ) -> T:
+        """POST to the portal, signing in again once if the session expired. `open_first` is a page to open before each POST."""
         for attempt in range(2):
             ids = await self.account()
+            if open_first:
+                await self._request("GET", open_first)
             url, body = await self._request(
                 "POST", path, json=payload(ids),
                 headers={"Origin": self.origin, "X-Requested-With": "XMLHttpRequest"},
@@ -186,4 +192,5 @@ class MeridianPortal:
                 "from": "pageLoad", "param422": "2", "isPPM": "0",
             },
             parse.bills,
+            open_first=HISTORY_PATH,
         )
