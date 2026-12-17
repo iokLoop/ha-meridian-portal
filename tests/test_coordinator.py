@@ -1,0 +1,173 @@
+"""Coordinator, setup and sensors (portal is faked, data synthetic)."""
+
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from unittest.mock import AsyncMock, patch
+from zoneinfo import ZoneInfo
+
+import pytest
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
+from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.update_coordinator import UpdateFailed
+from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.components.recorder.common import async_wait_recording_done
+
+from custom_components.meridian_portal.const import (
+    BACKLOG_RETRY, CONF_HOURLY_BACKFILL_DAYS, CONF_ORIGIN, DOMAIN, MAX_INTERVAL_DAYS_PER_UPDATE, UPDATE_INTERVAL,
+)
+from custom_components.meridian_portal.coordinator import MeridianCoordinator
+from custom_components.meridian_portal.models import AccountIds, Bill, DailyReading, HourlyReading, account_key
+from custom_components.meridian_portal.parse import PortalDataError
+from custom_components.meridian_portal.portal import PortalAuthError
+
+ORIGIN = "https://portal.example"
+IDS = AccountIds("00012345", "012345-001")
+KEY = account_key(ORIGIN, IDS.mbrsep)
+TZ = ZoneInfo("America/New_York")
+TODAY = date(2026, 12, 17)
+
+
+def daily(day, kwh="30"):
+    return DailyReading(day, Decimal(kwh), Decimal("37689"), 41.0, 50.0, 30.0, 24.0, 0.0, Decimal("28"))
+
+
+def hours(day):
+    start = datetime(day.year, day.month, day.day, tzinfo=TZ).astimezone(UTC)
+    return [HourlyReading(start + timedelta(hours=h), Decimal("1.25"), 40.0) for h in range(24)]
+
+
+BILL = Bill(date(2026, 11, 4), date(2026, 12, 3), Decimal("683"), Decimal("96.92"), date(2026, 12, 25))
+
+
+@pytest.fixture
+def entry(hass):
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=KEY, title="Example Co-op",
+        data={CONF_ORIGIN: ORIGIN, CONF_USERNAME: "123456001", CONF_PASSWORD: "secret"},
+        options={CONF_HOURLY_BACKFILL_DAYS: 30},
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+@pytest.fixture
+def portal():
+    with patch("custom_components.meridian_portal.coordinator.MeridianPortal") as cls, \
+         patch("custom_components.meridian_portal.coordinator._today", return_value=TODAY):
+        p = cls.return_value
+        p.account = AsyncMock(return_value=IDS)
+        p.daily = AsyncMock(return_value=[daily(TODAY - timedelta(days=2)), daily(TODAY - timedelta(days=1), "42")])
+        p.interval = AsyncMock(side_effect=lambda s, e: [(s, hours(s), True)])
+        p.bills = AsyncMock(return_value=[BILL])
+        yield p
+
+
+@pytest.fixture
+def stats():
+    with patch("custom_components.meridian_portal.coordinator.async_add_external_statistics") as add:
+        yield add
+
+
+async def _coordinator(hass, entry):
+    coordinator = MeridianCoordinator(hass, entry)
+    await coordinator._async_setup()
+    return coordinator
+
+
+async def test_first_refresh_backfills_daily_90(hass, entry, portal, stats):
+    coordinator = await _coordinator(hass, entry)
+    data = await coordinator._async_update_data()
+    portal.daily.assert_awaited_once_with(TODAY - timedelta(days=90), TODAY - timedelta(days=1))
+    ids = [call.args[1]["statistic_id"] for call in stats.call_args_list]
+    assert f"{DOMAIN}:{KEY}_energy" in ids
+    assert f"{DOMAIN}:{KEY}_temperature" in ids
+    assert data.latest.day == TODAY - timedelta(days=1)
+    assert data.bill == BILL
+
+
+async def test_later_refresh_reads_last_week(hass, entry, portal, stats):
+    coordinator = await _coordinator(hass, entry)
+    await coordinator._async_update_data()
+    portal.daily.reset_mock()
+    await coordinator._async_update_data()
+    portal.daily.assert_awaited_once_with(TODAY - timedelta(days=7), TODAY - timedelta(days=1))
+
+
+async def test_hourly_backlog_chunks(hass, entry, portal, stats):
+    coordinator = await _coordinator(hass, entry)
+    await coordinator._async_update_data()
+    days = [call.args[0] for call in portal.interval.await_args_list]
+    assert len(days) == MAX_INTERVAL_DAYS_PER_UPDATE
+    assert days[0] == TODAY - timedelta(days=1)  # newest first
+    assert coordinator.update_interval == BACKLOG_RETRY
+    for _ in range(2):
+        await coordinator._async_update_data()
+    assert portal.interval.await_count == 30
+    assert coordinator.update_interval == UPDATE_INTERVAL
+
+
+async def test_bills_fetched_once_per_day(hass, entry, portal, stats):
+    coordinator = await _coordinator(hass, entry)
+    await coordinator._async_update_data()
+    await coordinator._async_update_data()
+    portal.bills.assert_awaited_once()
+
+
+async def test_auth_error_raises_reauth(hass, entry, portal, stats):
+    portal.account.side_effect = PortalAuthError("no")
+    coordinator = await _coordinator(hass, entry)
+    with pytest.raises(ConfigEntryAuthFailed):
+        await coordinator._async_update_data()
+
+
+async def test_other_account_raises_reauth(hass, entry, portal, stats):
+    portal.account.return_value = AccountIds("00099999", "099999-001")
+    coordinator = await _coordinator(hass, entry)
+    with pytest.raises(ConfigEntryAuthFailed):
+        await coordinator._async_update_data()
+
+
+async def test_data_error_is_update_failed(hass, entry, portal, stats):
+    portal.daily.side_effect = PortalDataError("bad")
+    coordinator = await _coordinator(hass, entry)
+    with pytest.raises(UpdateFailed):
+        await coordinator._async_update_data()
+
+
+async def test_history_persisted_and_reloaded(hass, entry, portal, stats):
+    coordinator = await _coordinator(hass, entry)
+    await coordinator._async_update_data()
+    await coordinator.store.async_save(coordinator._store_data())  # flush delayed save
+    again = await _coordinator(hass, entry)
+    assert again.history.daily == coordinator.history.daily
+    assert again.history.complete == coordinator.history.complete
+    assert again.bills == coordinator.bills
+
+
+async def test_statistics_accepted_by_recorder(hass, entry, portal):
+    coordinator = await _coordinator(hass, entry)
+    await coordinator._async_update_data()
+    await async_wait_recording_done(hass)
+
+
+async def test_setup_creates_sensors(hass, entry, portal, stats):
+    hass.config.units = US_CUSTOMARY_SYSTEM  # sensors report °F; avoid conversion in assertions
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
+    states = {s.entity_id: s for s in hass.states.async_all("sensor")}
+    by_key = {s.attributes.get("friendly_name"): s for s in states.values()}
+    energy = by_key["Example Co-op Last day energy"]
+    assert energy.state == "42"
+    assert energy.attributes["date"] == "2026-12-16"
+    assert by_key["Example Co-op Meter reading"].state == "37689"
+    assert by_key["Example Co-op Average temperature"].state == "41.0"
+    assert by_key["Example Co-op Heating degree days"].state == "24.0"
+    bill = by_key["Example Co-op Last bill amount"]
+    assert bill.state == "96.92"
+    assert bill.attributes["period_start"] == "2026-11-04"
+    assert bill.attributes["due"] == "2026-12-25"
+    assert by_key["Example Co-op Last bill energy"].state == "683"
+    assert await hass.config_entries.async_unload(entry.entry_id)

@@ -1,0 +1,127 @@
+"""Fetch portal data on a schedule, keep it, and publish statistics."""
+
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+import logging
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from aiohttp import ClientError
+
+from homeassistant.components.recorder.models import StatisticMeanType
+from homeassistant.components.recorder.statistics import async_add_external_statistics
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, UnitOfEnergy, UnitOfTemperature
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.aiohttp_client import async_create_clientsession
+from homeassistant.helpers.storage import Store
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+
+from .const import (
+    BACKLOG_RETRY, CONF_HOURLY_BACKFILL_DAYS, CONF_ORIGIN, CONF_TIMEZONE, DAILY_BACKFILL_DAYS,
+    DEFAULT_HOURLY_BACKFILL_DAYS, DEFAULT_TIMEZONE, DOMAIN, MAX_INTERVAL_DAYS_PER_UPDATE, UPDATE_INTERVAL,
+)
+from .history import History
+from .models import Bill, DailyReading, account_key
+from .parse import PortalDataError
+from .portal import MeridianPortal, PortalAuthError
+
+_LOGGER = logging.getLogger(__name__)
+RECENT_DAYS = 7
+
+
+def _today(tz: ZoneInfo) -> date:
+    return datetime.now(tz).date()
+
+
+@dataclass
+class MeridianData:
+    latest: DailyReading | None
+    bill: Bill | None
+
+
+class MeridianCoordinator(DataUpdateCoordinator[MeridianData]):
+    """One portal account: daily and hourly usage, weather and bills."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        super().__init__(hass, _LOGGER, name=entry.title, config_entry=entry,
+                         update_interval=UPDATE_INTERVAL, always_update=False)
+        self.tz = ZoneInfo(entry.options.get(CONF_TIMEZONE, DEFAULT_TIMEZONE))
+        self.backfill_days = entry.options.get(CONF_HOURLY_BACKFILL_DAYS, DEFAULT_HOURLY_BACKFILL_DAYS)
+        self.key = entry.unique_id
+        self.origin = entry.data[CONF_ORIGIN]
+        self.session = async_create_clientsession(hass, auto_cleanup=False)
+        self.portal = MeridianPortal(self.session, self.origin, entry.data[CONF_USERNAME],
+                                     entry.data[CONF_PASSWORD], self.tz)
+        self.store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.{self.key}", private=True)
+        self.history = History()
+        self.bills: list[Bill] = []
+        self.bills_fetched: date | None = None
+
+    def _store_data(self) -> dict[str, Any]:
+        return {
+            "history": self.history.to_dict(),
+            "bills": [
+                {"period_start": b.period_start.isoformat() if b.period_start else None,
+                 "period_end": b.period_end.isoformat(), "kwh": str(b.kwh), "amount": str(b.amount),
+                 "due": b.due.isoformat() if b.due else None}
+                for b in self.bills
+            ],
+        }
+
+    async def _async_setup(self) -> None:
+        saved = await self.store.async_load() or {}
+        self.history = History.from_dict(saved.get("history", {}))
+        self.bills = [
+            Bill(date.fromisoformat(b["period_start"]) if b["period_start"] else None,
+                 date.fromisoformat(b["period_end"]), Decimal(b["kwh"]), Decimal(b["amount"]),
+                 date.fromisoformat(b["due"]) if b["due"] else None)
+            for b in saved.get("bills", [])
+        ]
+
+    async def _async_update_data(self) -> MeridianData:
+        today = _today(self.tz)
+        yesterday = today - timedelta(days=1)
+        try:
+            ids = await self.portal.account()
+            if account_key(self.origin, ids.mbrsep) != self.key:
+                raise PortalAuthError("The portal signed in to a different account")
+            first = today - timedelta(days=DAILY_BACKFILL_DAYS if not self.history.daily else RECENT_DAYS)
+            changed = self.history.merge_daily(await self.portal.daily(first, yesterday))
+            missing = self.history.missing_hourly_days(today, self.backfill_days)
+            batch = list(reversed(missing))[:MAX_INTERVAL_DAYS_PER_UPDATE]  # newest first
+            for day in batch:
+                for got_day, readings, complete in await self.portal.interval(day, day):
+                    changed |= self.history.merge_hourly(got_day, readings, complete)
+            if self.bills_fetched != today:
+                bills = await self.portal.bills()
+                self.bills_fetched = today
+                if bills != self.bills:
+                    self.bills, changed = bills, True
+        except PortalAuthError as err:
+            raise ConfigEntryAuthFailed(str(err)) from err
+        except (PortalDataError, ClientError, TimeoutError) as err:
+            raise UpdateFailed(str(err)) from err
+
+        self.update_interval = BACKLOG_RETRY if len(missing) > len(batch) else UPDATE_INTERVAL
+        if changed:
+            self.store.async_delay_save(self._store_data, 10)
+            self._publish()
+        return MeridianData(self.history.latest_daily(), self.bills[0] if self.bills else None)
+
+    def _publish(self) -> None:
+        name = self.config_entry.title
+        if energy := self.history.energy_points(self.tz):
+            async_add_external_statistics(self.hass, {
+                "source": DOMAIN, "statistic_id": f"{DOMAIN}:{self.key}_energy", "name": f"{name} energy",
+                "unit_of_measurement": UnitOfEnergy.KILO_WATT_HOUR, "unit_class": "energy",
+                "has_sum": True, "mean_type": StatisticMeanType.NONE,
+            }, energy)
+        if temperature := self.history.temperature_points():
+            async_add_external_statistics(self.hass, {
+                "source": DOMAIN, "statistic_id": f"{DOMAIN}:{self.key}_temperature",
+                "name": f"{name} temperature", "unit_of_measurement": UnitOfTemperature.FAHRENHEIT,
+                "unit_class": "temperature", "has_sum": False, "mean_type": StatisticMeanType.ARITHMETIC,
+            }, temperature)

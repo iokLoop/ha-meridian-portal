@@ -46,5 +46,39 @@
     "error": {
       "invalid_timezone": "Unknown timezone. Use a name like America/New_York."
     }
+  },
+  "entity": {
+    "sensor": {
+      "last_day_energy": {
+        "name": "Last day energy"
+      },
+      "meter_reading": {
+        "name": "Meter reading"
+      },
+      "average_temperature": {
+        "name": "Average temperature"
+      },
+      "high_temperature": {
+        "name": "High temperature"
+      },
+      "low_temperature": {
+        "name": "Low temperature"
+      },
+      "heating_degree_days": {
+        "name": "Heating degree days"
+      },
+      "cooling_degree_days": {
+        "name": "Cooling degree days"
+      },
+      "average_usage": {
+        "name": "Average daily usage"
+      },
+      "last_bill_amount": {
+        "name": "Last bill amount"
+      },
+      "last_bill_energy": {
+        "name": "Last bill energy"
+      }
+    }
   }
 }
