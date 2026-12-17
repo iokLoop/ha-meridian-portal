@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
+import hashlib
 
 
 @dataclass(frozen=True)
@@ -40,3 +41,8 @@ class Bill:
     kwh: Decimal
     amount: Decimal
     due: date | None
+
+
+def account_key(origin: str, mbrsep: str) -> str:
+    """Stable id for an account that does not reveal the account number."""
+    return hashlib.sha256(f"{origin}|{mbrsep}".encode()).hexdigest()[:10]

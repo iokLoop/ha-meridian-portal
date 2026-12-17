@@ -12,6 +12,8 @@ KNOWN_PORTALS: dict[str, tuple[str, str]] = {
 
 CONF_PORTAL = "portal"
 CONF_ORIGIN = "origin"
+CONF_URL = "url"
+CUSTOM_PORTAL = "custom"
 CONF_TIMEZONE = "timezone"
 CONF_HOURLY_BACKFILL_DAYS = "hourly_backfill_days"
 

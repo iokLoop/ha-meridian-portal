@@ -1,0 +1,50 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Meridian member portal",
+        "description": "Sign in with the same username and password you use on your co-op's website or app. For a co-op that is not listed, choose \"Other Meridian portal\" and enter its address (for example https://billing.example.com/onlineportal).",
+        "data": {
+          "portal": "Co-op",
+          "url": "Portal address (only for \"Other Meridian portal\")",
+          "username": "Username",
+          "password": "Password"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Sign in again",
+        "description": "The portal declined the saved sign-in or asked for verification. Sign in on the co-op's website first if it asks for a code, then enter your credentials here.",
+        "data": {
+          "username": "Username",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "Enter the portal address, starting with https://.",
+      "invalid_auth": "Sign-in failed. Repeated failures can trigger the portal's captcha or lock the account.",
+      "invalid_auth_alternate": "Sign-in failed. If your username is an account number, try {alternate}. Repeated failures can trigger the portal's captcha or lock the account.",
+      "cannot_connect": "Could not reach the portal.",
+      "unavailable_data": "Signed in, but the portal did not return usage data this integration understands."
+    },
+    "abort": {
+      "already_configured": "This account is already set up.",
+      "reauth_successful": "Signed in again.",
+      "wrong_account": "Those credentials belong to a different account."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Meridian portal options",
+        "data": {
+          "timezone": "Meter timezone",
+          "hourly_backfill_days": "Days of hourly history to fetch (0-90)"
+        }
+      }
+    },
+    "error": {
+      "invalid_timezone": "Unknown timezone. Use a name like America/New_York."
+    }
+  }
+}
