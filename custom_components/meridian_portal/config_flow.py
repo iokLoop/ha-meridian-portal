@@ -22,6 +22,7 @@ from .models import account_key
 from .parse import PortalDataError, alternate_username, normalize_origin
 from .portal import MeridianPortal, PortalAuthError
 
+EXAMPLE_URL = "https://billing.example.com/onlineportal"
 PASSWORD = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
 
@@ -51,7 +52,7 @@ class MeridianPortalConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
-        placeholders = {"alternate": ""}
+        placeholders = {"alternate": "", "example_url": EXAMPLE_URL}
         if user_input is not None:
             portal = user_input[CONF_PORTAL]
             try:

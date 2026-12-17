@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Meridian member portal",
-        "description": "Sign in with the same username and password you use on your co-op's website or app. For a co-op that is not listed, choose \"Other Meridian portal\" and enter its address (for example https://billing.example.com/onlineportal).",
+        "description": "Sign in with the same username and password you use on your co-op's website or app. For a co-op that is not listed, choose \"Other Meridian portal\" and enter its address (for example {example_url}).",
         "data": {
           "portal": "Co-op",
           "url": "Portal address (only for \"Other Meridian portal\")",
@@ -21,7 +21,7 @@
       }
     },
     "error": {
-      "invalid_url": "Enter the portal address, starting with https://.",
+      "invalid_url": "Enter the full portal address. It must use https.",
       "invalid_auth": "Sign-in failed. Repeated failures can trigger the portal's captcha or lock the account.",
       "invalid_auth_alternate": "Sign-in failed. If your username is an account number, try {alternate}. Repeated failures can trigger the portal's captcha or lock the account.",
       "cannot_connect": "Could not reach the portal.",

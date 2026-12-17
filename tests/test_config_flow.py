@@ -144,3 +144,14 @@ async def test_options_rejects_bad_timezone(hass, portal):
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {CONF_TIMEZONE: "Mars/Olympus", CONF_HOURLY_BACKFILL_DAYS: 30})
     assert result["errors"] == {CONF_TIMEZONE: "invalid_timezone"}
+
+
+async def test_form_text_has_no_urls(hass, portal):
+    import json
+    import re
+    from pathlib import Path
+    root = Path(__file__).parents[1] / "custom_components" / "meridian_portal"
+    for name in ("strings.json", "translations/en.json"):
+        assert not re.search(r"https?://", (root / name).read_text()), name
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    assert result["description_placeholders"]["example_url"].startswith("https://")
