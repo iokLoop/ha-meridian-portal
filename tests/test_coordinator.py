@@ -218,3 +218,34 @@ async def test_bills_only_checked_when_next_bill_is_due(hass, entry, portal, sta
     with patch("custom_components.meridian_portal.coordinator._today", return_value=date(2026, 12, 31)):
         await coordinator._async_update_data()  # 28 days after the last read: check
     assert portal.bills.await_count == 2
+
+
+async def test_statistics_reach_the_real_recorder(hass, entry, portal):
+    """No mock: the recorder must accept the metadata and points we import."""
+    from homeassistant.components.recorder import get_instance
+    from homeassistant.components.recorder.statistics import list_statistic_ids
+
+    coordinator = await _coordinator(hass, entry)
+    await coordinator.async_refresh()
+    await async_wait_recording_done(hass)
+    ids = {s["statistic_id"] for s in await get_instance(hass).async_add_executor_job(list_statistic_ids, hass)}
+    assert f"{DOMAIN}:{coordinator.stat_id}_energy" in ids
+    assert f"{DOMAIN}:{coordinator.stat_id}_temperature" in ids
+
+
+async def test_stored_history_is_published_again_after_restart(hass, entry, portal, stats):
+    """A lost import (or a restart) must not leave the statistics missing until new data arrives."""
+    first = await _coordinator(hass, entry)
+    for _ in range(4):  # finish the hourly backlog, as in a real install
+        await first.async_refresh()
+    assert not first.history.missing_hourly_days(TODAY, 30)
+    await first.store.async_save(first._store_data())
+    portal.bills.reset_mock()
+    stats.reset_mock()
+
+    second = await _coordinator(hass, entry)
+    second.bills_fetched = TODAY  # nothing new from the portal
+    portal.daily.return_value = []
+    portal.interval.side_effect = lambda s, e: []
+    await second.async_refresh()
+    assert {call.args[1]["statistic_id"].rsplit("_", 1)[1] for call in stats.call_args_list} == {"energy", "temperature"}

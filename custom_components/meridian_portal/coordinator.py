@@ -92,6 +92,8 @@ class MeridianCoordinator(DataUpdateCoordinator[MeridianData]):
                  date.fromisoformat(b["due"]) if b["due"] else None)
             for b in saved.get("bills", [])
         ]
+        # Re-import once per start: imports are idempotent and a lost one would otherwise wait for new data.
+        self._publish_pending = True
 
     async def _async_update_data(self) -> MeridianData:
         today = _today(self.tz)
@@ -131,6 +133,8 @@ class MeridianCoordinator(DataUpdateCoordinator[MeridianData]):
         self.update_interval = BACKLOG_RETRY if progress and len(missing) > len(batch) else UPDATE_INTERVAL
         if changed:
             self.store.async_delay_save(self._store_data, 10)
+        if changed or self._publish_pending:
+            self._publish_pending = False
             self._publish()
         return MeridianData(self.history.latest_daily(), self.bills[0] if self.bills else None)
 
