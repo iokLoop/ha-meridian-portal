@@ -249,3 +249,12 @@ def test_billing_cycle_projects_from_days_with_data():
     c = billing_cycle(h, [NOV, DEC])
     assert c.days == 3
     assert float(c.projected) == pytest.approx(60 * 96.92 / 683 / 2 * 29)
+
+
+def test_daily_total_is_rounded_to_whole_kwh():
+    h = History()
+    h.merge_daily([daily(A, "42"), daily(B, "42")])
+    h.merge_hourly(A, hours(A, "1.7708"), True)  # 42.4992: rounds to 42
+    h.merge_hourly(B, hours(B, "1.725"), True)   # 41.4: missing 0.6 kWh, still loading
+    assert h.matches_daily(A) is True
+    assert h.matches_daily(B) is False

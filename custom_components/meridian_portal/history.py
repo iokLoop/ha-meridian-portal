@@ -12,7 +12,7 @@ from .models import Bill, DailyReading, HourlyReading
 MAX_ATTEMPTS = 3
 RECENT_DAYS = 3
 # Daily totals are whole kWh; allow for that rounding when checking the hourly sum.
-DAILY_ROUNDING = Decimal(1)
+DAILY_ROUNDING = Decimal("0.5")  # the portal rounds daily totals to whole kWh
 # A bill's amount is the balance due, which can carry credits or arrears. Only rates in this range are prices.
 MIN_RATE, MAX_RATE = Decimal("0.05"), Decimal("0.30")
 
@@ -155,24 +155,35 @@ def _rate(bill: Bill) -> Decimal | None:
     return rate if MIN_RATE <= rate <= MAX_RATE else None
 
 
-def bill_rate(bills: list[Bill], day: date) -> Decimal | None:
-    """Price per kWh for a day: its bill period's rate, the next valid bill's if that is not a price,
-    and the latest rate for days after the last bill. None when no bill has a plausible rate."""
-    rated = sorted((b.period_end, r) for b in bills if (r := _rate(b)) is not None)
+def _rated(bills: list[Bill]) -> list[tuple[date, Decimal]]:
+    return sorted((b.period_end, r) for b in bills if (r := _rate(b)) is not None)
+
+
+def _rate_for(rated: list[tuple[date, Decimal]], day: date) -> Decimal | None:
     if not rated:
         return None
     return next((r for end, r in rated if end >= day), rated[-1][1])
 
 
+def bill_rate(bills: list[Bill], day: date) -> Decimal | None:
+    """Price per kWh for a day: its bill period's rate, the next valid bill's if that is not a price,
+    and the latest rate for days after the last bill. None when no bill has a plausible rate."""
+    return _rate_for(_rated(bills), day)
+
+
 def cost_points(history: History, tz: ZoneInfo, bills: list[Bill]) -> list[dict[str, Any]]:
     """Cumulative cost on the same hours as energy_points, at bill_rate for each day."""
     increments = history.increments(tz)
-    if not increments or bill_rate(bills, increments[0][0]) is None:
+    rated = _rated(bills)
+    if not increments or not rated:
         return []
+    rates: dict[date, Decimal] = {}
     total = Decimal(0)
     points = [{"start": increments[0][1] - timedelta(hours=1), "state": 0.0, "sum": 0.0}]
     for day, start, kwh in increments:
-        total += kwh * bill_rate(bills, day)
+        if day not in rates:
+            rates[day] = _rate_for(rated, day)
+        total += kwh * rates[day]
         points.append({"start": start, "state": float(total), "sum": float(total)})
     return points
 
@@ -201,7 +212,8 @@ def billing_cycle(history: History, bills: list[Bill]) -> BillingCycle | None:
     if bill_rate(bills, latest.day) is None:
         return None
     kwh = sum((r.kwh for r in days), Decimal(0))
-    cost = sum((r.kwh * bill_rate(bills, r.day) for r in days), Decimal(0))
+    rated = _rated(bills)
+    cost = sum((r.kwh * _rate_for(rated, r.day) for r in days), Decimal(0))
     length = (last.period_end - last.period_start).days if last.period_start else 30
     start = last.period_end + timedelta(days=1)
     through = max(latest.day, last.period_end)

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-17)
 - Hourly and daily energy statistics for the Energy dashboard, with backfill.
 - Energy cost statistic, priced at each bill period's rate.
 - A day's hours count as complete only when they add up to its daily total (the portal pads loading days with zeros).
