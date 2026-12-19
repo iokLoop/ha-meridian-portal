@@ -18,10 +18,12 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from .const import (
     BACKLOG_RETRY, CONF_HOURLY_BACKFILL_DAYS, CONF_ORIGIN, CONF_TIMEZONE, DAILY_BACKFILL_DAYS,
-    DEFAULT_HOURLY_BACKFILL_DAYS, DEFAULT_TIMEZONE, DOMAIN, MAX_INTERVAL_DAYS_PER_UPDATE, UPDATE_INTERVAL,
+    DEFAULT_HOURLY_BACKFILL_DAYS, DEFAULT_TIMEZONE, DOMAIN, MAX_INTERVAL_DAYS_PER_UPDATE, STALE_AFTER,
+    TRANSIENT_RETRY, UPDATE_INTERVAL,
 )
 from .history import BillingCycle, History, bill_rate, billing_cycle, cost_points
 from .models import Bill, DailyReading, account_key
@@ -32,6 +34,10 @@ _LOGGER = logging.getLogger(__name__)
 RECENT_DAYS = 7
 # Meters are read about every 30 days and the bill follows a few days later.
 BILL_CHECK_AFTER = timedelta(days=28)
+
+
+def _now() -> datetime:
+    return dt_util.utcnow()
 
 
 def _today(tz: ZoneInfo) -> date:
@@ -65,6 +71,8 @@ class MeridianCoordinator(DataUpdateCoordinator[MeridianData]):
         self.history = History()
         self.bills: list[Bill] = []
         self.bills_fetched: date | None = None
+        self.failures = 0
+        self.last_success: datetime | None = None
 
     def _bill_due(self, today: date) -> bool:
         """Bills come monthly: ask once when none is known, then daily from BILL_CHECK_AFTER the last read."""
@@ -129,8 +137,9 @@ class MeridianCoordinator(DataUpdateCoordinator[MeridianData]):
         except PortalAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except (PortalDataError, ClientError, TimeoutError) as err:
-            raise UpdateFailed(str(err)) from err
+            return self._transient_failure(err)
 
+        self.failures, self.last_success = 0, _now()
         # Hurry through a backlog only while it is making progress.
         self.update_interval = BACKLOG_RETRY if progress and len(missing) > len(batch) else UPDATE_INTERVAL
         if changed:
@@ -142,6 +151,18 @@ class MeridianCoordinator(DataUpdateCoordinator[MeridianData]):
         rate = bill_rate(self.bills, latest.day) if latest else None
         return MeridianData(latest, self.bills[0] if self.bills else None, rate,
                             billing_cycle(self.history, self.bills))
+
+    def _transient_failure(self, err: Exception) -> MeridianData:
+        """Keep the last good data through a short portal outage; retry sooner, backing off."""
+        self.failures += 1
+        self.update_interval = TRANSIENT_RETRY[min(self.failures, len(TRANSIENT_RETRY)) - 1]
+        # Whatever was merged before the error is saved now and published on the next success.
+        self._publish_pending = True
+        self.store.async_delay_save(self._store_data, 10)
+        if self.data is None or self.last_success is None or _now() - self.last_success > STALE_AFTER:
+            raise UpdateFailed(str(err)) from err
+        _LOGGER.warning("Portal error, keeping the last data and retrying in %s: %s", self.update_interval, err)
+        return self.data
 
     def _publish(self) -> None:
         name = self.config_entry.title

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.3 (2026-12-18)
+
+- A transient portal error (5xx, timeout) no longer makes every sensor unavailable: the last good data is kept and the update is retried after 15, 30 and then 60 minutes. Sensors go unavailable only if the portal keeps failing for more than 24 hours.
+- Data merged before a failed update is saved and published on the next success.
+
 ## 0.1.2 (2026-12-17)
 - Spanish translation.
 

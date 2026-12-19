@@ -282,3 +282,66 @@ async def test_cost_statistic_in_usd(hass, entry, portal, stats):
     assert meta["unit_class"] is None and meta["has_sum"] is True
     assert meta["name"] == "Example Co-op cost"
     assert points[-1]["sum"] > 0
+
+
+from datetime import timedelta as _td
+
+from aiohttp import ClientError as _ClientError
+
+from custom_components.meridian_portal import coordinator as coord_mod
+from custom_components.meridian_portal.const import STALE_AFTER, TRANSIENT_RETRY
+
+
+async def _ok_then(hass, entry):
+    coordinator = await _coordinator(hass, entry)
+    coordinator.data = await coordinator._async_update_data()
+    return coordinator
+
+
+async def test_transient_error_keeps_last_data_and_retries_soon(hass, entry, portal, stats):
+    coordinator = await _ok_then(hass, entry)
+    good = coordinator.data
+    portal.daily.side_effect = _ClientError("500, message='Internal Server Error'")
+    intervals = []
+    for _ in range(4):
+        assert await coordinator._async_update_data() is good
+        intervals.append(coordinator.update_interval)
+    assert TRANSIENT_RETRY == (_td(minutes=15), _td(minutes=30), _td(minutes=60))
+    assert intervals == [_td(minutes=15), _td(minutes=30), _td(minutes=60), _td(minutes=60)]
+
+
+async def test_success_after_transient_error_restores_normal_interval(hass, entry, portal, stats):
+    coordinator = await _ok_then(hass, entry)
+    portal.daily.side_effect = _ClientError("500")
+    await coordinator._async_update_data()
+    portal.daily.side_effect = days
+    await coordinator._async_update_data()
+    assert coordinator.failures == 0
+    assert coordinator.update_interval not in TRANSIENT_RETRY
+    portal.daily.side_effect = _ClientError("500")
+    await coordinator._async_update_data()
+    assert coordinator.update_interval == _td(minutes=15)
+
+
+async def test_failure_longer_than_stale_after_goes_unavailable(hass, entry, portal, stats):
+    coordinator = await _ok_then(hass, entry)
+    portal.daily.side_effect = TimeoutError()
+    assert STALE_AFTER == _td(hours=24)
+    later = coord_mod._now() + STALE_AFTER + _td(minutes=1)
+    with patch.object(coord_mod, "_now", return_value=later), pytest.raises(UpdateFailed):
+        await coordinator._async_update_data()
+    assert coordinator.update_interval == _td(minutes=15)
+
+
+async def test_work_done_before_a_failure_is_published_on_next_success(hass, entry, portal, stats):
+    coordinator = await _ok_then(hass, entry)
+    coordinator._publish_pending = False
+    stats.reset_mock()
+    portal.interval.side_effect = _ClientError("500")
+    coordinator.history.complete.discard(max(coordinator.history.complete))
+    await coordinator._async_update_data()
+    stats.assert_not_called()
+    portal.interval.side_effect = lambda s, e: [(s, hours(s), True)]
+    portal.daily.side_effect = days
+    await coordinator._async_update_data()
+    assert stats.called

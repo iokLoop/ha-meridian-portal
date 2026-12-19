@@ -25,6 +25,10 @@ DAILY_BACKFILL_DAYS = 90
 
 UPDATE_INTERVAL = timedelta(hours=6)
 BACKLOG_RETRY = timedelta(minutes=5)
+# After a transient portal error (5xx, timeout): retry sooner, backing off, keeping the last good data.
+TRANSIENT_RETRY = (timedelta(minutes=15), timedelta(minutes=30), timedelta(minutes=60))
+# Sensors go unavailable only when the portal has failed for longer than this.
+STALE_AFTER = timedelta(hours=24)
 REQUEST_SPACING = 2.0
 INTERVAL_TYPE = "60"
 # The portal returns no rows for multi-day interval requests (docs/portal-notes.md).
