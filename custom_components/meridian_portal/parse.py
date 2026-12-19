@@ -16,7 +16,7 @@ from bs4 import BeautifulSoup
 from .models import AccountIds, Bill, DailyReading, HourlyReading
 
 LOGIN_PATH = "/onlineportal/Customer-Login"
-_MISSING = {"", "nan", "n/a", "--", "none", "null"}
+_MISSING = {"", "nan", "n/a", "--", "none", "null", "no data"}
 
 
 class PortalDataError(ValueError):

@@ -91,6 +91,7 @@ class MeridianCoordinator(DataUpdateCoordinator[MeridianData]):
                  "due": b.due.isoformat() if b.due else None}
                 for b in self.bills
             ],
+            "last_success": self.last_success.isoformat() if self.last_success else None,
         }
 
     async def _async_setup(self) -> None:
@@ -102,6 +103,11 @@ class MeridianCoordinator(DataUpdateCoordinator[MeridianData]):
                  date.fromisoformat(b["due"]) if b["due"] else None)
             for b in saved.get("bills", [])
         ]
+        if saved.get("last_success"):
+            self.last_success = datetime.fromisoformat(saved["last_success"])
+        if self.history.daily:
+            # Serve the stored values until the portal answers, so a failed first refresh is not a blank.
+            self.data = self._build_data()
         # Re-import once per start: imports are idempotent and a lost one would otherwise wait for new data.
         self._publish_pending = True
 
@@ -142,11 +148,13 @@ class MeridianCoordinator(DataUpdateCoordinator[MeridianData]):
         self.failures, self.last_success = 0, _now()
         # Hurry through a backlog only while it is making progress.
         self.update_interval = BACKLOG_RETRY if progress and len(missing) > len(batch) else UPDATE_INTERVAL
-        if changed:
-            self.store.async_delay_save(self._store_data, 10)
+        self.store.async_delay_save(self._store_data, 10)  # also keeps last_success current
         if changed or self._publish_pending:
             self._publish_pending = False
             self._publish()
+        return self._build_data()
+
+    def _build_data(self) -> MeridianData:
         latest = self.history.latest_daily()
         rate = bill_rate(self.bills, latest.day) if latest else None
         return MeridianData(latest, self.bills[0] if self.bills else None, rate,

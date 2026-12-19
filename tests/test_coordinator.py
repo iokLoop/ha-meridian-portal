@@ -345,3 +345,23 @@ async def test_work_done_before_a_failure_is_published_on_next_success(hass, ent
     portal.daily.side_effect = days
     await coordinator._async_update_data()
     assert stats.called
+
+
+async def test_after_restart_a_portal_error_keeps_the_stored_data(hass, entry, portal, stats):
+    first = await _ok_then(hass, entry)
+    await first.store.async_save(first._store_data())
+    portal.daily.side_effect = _ClientError("500")
+    restarted = await _coordinator(hass, entry)
+    data = await restarted._async_update_data()
+    assert data.latest == first.data.latest
+    assert restarted.update_interval == _td(minutes=15)
+
+
+async def test_after_restart_stored_data_older_than_stale_after_goes_unavailable(hass, entry, portal, stats):
+    first = await _ok_then(hass, entry)
+    await first.store.async_save(first._store_data())
+    portal.daily.side_effect = _ClientError("500")
+    restarted = await _coordinator(hass, entry)
+    later = coord_mod._now() + STALE_AFTER + _td(minutes=1)
+    with patch.object(coord_mod, "_now", return_value=later), pytest.raises(UpdateFailed):
+        await restarted._async_update_data()

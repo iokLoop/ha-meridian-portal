@@ -200,3 +200,9 @@ def test_bills_read_trailing_minus_as_credit():
     body = json.dumps({"d": {"BillHistory": {"HistoryItems": [
         {"MeterReadDate": "12/03/26", "TotalKwh": "683", "Balance": "3.98-", "DueDate": "12/25/26"}]}}})
     assert str(parse.bills(body)[0].amount) == "-3.98"
+
+
+@pytest.mark.parametrize("text", ["No data", "NO DATA", " no data "])
+def test_no_data_text_is_a_missing_value(text):
+    from custom_components.meridian_portal.parse import _decimal
+    assert _decimal(text) is None

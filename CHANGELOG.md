@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.4 (2026-12-19)
+
+- Portals that write "No data" in a number field no longer break the update (treated as a missing value).
+- After a restart the sensors show the stored values right away, so a portal error on the first refresh no longer leaves them unavailable (still within the 24-hour limit).
+
 ## 0.1.3 (2026-12-18)
 
 - A transient portal error (5xx, timeout) no longer makes every sensor unavailable: the last good data is kept and the update is retried after 15, 30 and then 60 minutes. Sensors go unavailable only if the portal keeps failing for more than 24 hours.
