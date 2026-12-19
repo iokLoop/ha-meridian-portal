@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.5 (2026-12-19)
+
+- Days the portal lists before loading them (0 kWh, no meter reading, "No data" weather) are ignored instead of
+  showing 0 kWh and $0; a placeholder already stored is dropped.
+- New **Data status** sensor (`ok`, `incomplete`, `portal_error`) with the ignored day, last loaded day, last
+  success, next update and last error as attributes, and a **Next update** timestamp sensor.
+- Money sensors are rounded to whole cents.
+
 ## 0.1.4 (2026-12-19)
 
 - Portals that write "No data" in a number field no longer break the update (treated as a missing value).

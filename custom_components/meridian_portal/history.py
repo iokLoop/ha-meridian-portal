@@ -29,6 +29,8 @@ class History:
     def merge_daily(self, readings: list[DailyReading]) -> bool:
         changed = False
         for reading in readings:
+            if reading.pending:
+                continue
             if self.daily.get(reading.day) != reading:
                 self.daily[reading.day] = reading
                 changed = True
@@ -134,6 +136,8 @@ class History:
         history = cls()
         for row in data.get("daily", []):
             dec = {k: None if row[k] is None else Decimal(row[k]) for k in ("kwh", "meter_reading", "average_usage")}
+            if dec["kwh"] == 0 and dec["meter_reading"] is None:
+                continue  # a placeholder stored by an earlier version
             history.daily[date.fromisoformat(row["day"])] = DailyReading(
                 **{**row, **dec, "day": date.fromisoformat(row["day"])}
             )

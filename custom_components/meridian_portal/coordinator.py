@@ -1,6 +1,6 @@
 """Fetch portal data on a schedule, keep it, and publish statistics."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 import logging
@@ -50,6 +50,11 @@ class MeridianData:
     bill: Bill | None
     rate: Decimal | None = None  # price per kWh for the latest day
     cycle: BillingCycle | None = None
+    status: str = "ok"  # ok | incomplete | portal_error
+    pending_day: date | None = None  # listed by the portal but not loaded yet: ignored
+    last_success: datetime | None = None
+    next_update: datetime | None = None
+    last_error: str | None = None
 
 
 class MeridianCoordinator(DataUpdateCoordinator[MeridianData]):
@@ -73,6 +78,7 @@ class MeridianCoordinator(DataUpdateCoordinator[MeridianData]):
         self.bills_fetched: date | None = None
         self.failures = 0
         self.last_success: datetime | None = None
+        self.pending_day: date | None = None
 
     def _bill_due(self, today: date) -> bool:
         """Bills come monthly: ask once when none is known, then daily from BILL_CHECK_AFTER the last read."""
@@ -119,7 +125,14 @@ class MeridianCoordinator(DataUpdateCoordinator[MeridianData]):
             if account_key(self.origin, ids.mbrsep) != self.key:
                 raise PortalAuthError("The portal signed in to a different account")
             first = today - timedelta(days=DAILY_BACKFILL_DAYS if not self.history.daily else RECENT_DAYS)
-            changed = self.history.merge_daily(await self.portal.daily(first, yesterday))
+            readings = await self.portal.daily(first, yesterday)
+            changed = self.history.merge_daily(readings)
+            latest_real = self.history.latest_daily()
+            pending = [r.day for r in readings if r.pending
+                       and (latest_real is None or r.day > latest_real.day)]
+            self.pending_day = max(pending) if pending else None
+            if self.pending_day:
+                _LOGGER.info("The portal has not loaded %s yet; showing the last loaded day", self.pending_day)
             missing = self.history.missing_hourly_days(today, self.backfill_days)
             batch = list(reversed(missing))[:MAX_INTERVAL_DAYS_PER_UPDATE]  # newest first
             progress = False
@@ -152,13 +165,16 @@ class MeridianCoordinator(DataUpdateCoordinator[MeridianData]):
         if changed or self._publish_pending:
             self._publish_pending = False
             self._publish()
-        return self._build_data()
+        return self._build_data(next_update=_now() + self.update_interval)
 
-    def _build_data(self) -> MeridianData:
+    def _build_data(self, next_update: datetime | None = None) -> MeridianData:
         latest = self.history.latest_daily()
         rate = bill_rate(self.bills, latest.day) if latest else None
         return MeridianData(latest, self.bills[0] if self.bills else None, rate,
-                            billing_cycle(self.history, self.bills))
+                            billing_cycle(self.history, self.bills),
+                            status="incomplete" if self.pending_day else "ok",
+                            pending_day=self.pending_day, last_success=self.last_success,
+                            next_update=next_update)
 
     def _transient_failure(self, err: Exception) -> MeridianData:
         """Keep the last good data through a short portal outage; retry sooner, backing off."""
@@ -170,7 +186,8 @@ class MeridianCoordinator(DataUpdateCoordinator[MeridianData]):
         if self.data is None or self.last_success is None or _now() - self.last_success > STALE_AFTER:
             raise UpdateFailed(str(err)) from err
         _LOGGER.warning("Portal error, keeping the last data and retrying in %s: %s", self.update_interval, err)
-        return self.data
+        return replace(self.data, status="portal_error", last_error=str(err)[:200],
+                       next_update=_now() + self.update_interval)
 
     def _publish(self) -> None:
         name = self.config_entry.title

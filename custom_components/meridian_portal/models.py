@@ -26,6 +26,7 @@ class DailyReading:
     heating_degree_days: float | None
     cooling_degree_days: float | None
     average_usage: Decimal | None
+    pending: bool = False  # listed by the portal but not loaded yet (no meter reading, 0 kWh)
 
 
 @dataclass(frozen=True)

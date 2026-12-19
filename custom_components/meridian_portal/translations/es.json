@@ -49,21 +49,62 @@
   },
   "entity": {
     "sensor": {
-      "last_day_energy": {"name": "Energía del último día"},
-      "meter_reading": {"name": "Lectura del medidor"},
-      "average_temperature": {"name": "Temperatura media"},
-      "high_temperature": {"name": "Temperatura máxima"},
-      "low_temperature": {"name": "Temperatura mínima"},
-      "heating_degree_days": {"name": "Grados-día de calefacción"},
-      "cooling_degree_days": {"name": "Grados-día de refrigeración"},
-      "average_usage": {"name": "Consumo medio diario"},
-      "last_day_cost": {"name": "Coste del último día"},
-      "cycle_days": {"name": "Días del ciclo de facturación"},
-      "cycle_energy": {"name": "Energía del ciclo de facturación"},
-      "cycle_cost": {"name": "Coste del ciclo de facturación"},
-      "projected_bill": {"name": "Factura estimada"},
-      "last_bill_amount": {"name": "Importe de la última factura"},
-      "last_bill_energy": {"name": "Energía de la última factura"}
+      "last_day_energy": {
+        "name": "Energía del último día"
+      },
+      "meter_reading": {
+        "name": "Lectura del medidor"
+      },
+      "average_temperature": {
+        "name": "Temperatura media"
+      },
+      "high_temperature": {
+        "name": "Temperatura máxima"
+      },
+      "low_temperature": {
+        "name": "Temperatura mínima"
+      },
+      "heating_degree_days": {
+        "name": "Grados-día de calefacción"
+      },
+      "cooling_degree_days": {
+        "name": "Grados-día de refrigeración"
+      },
+      "average_usage": {
+        "name": "Consumo medio diario"
+      },
+      "last_day_cost": {
+        "name": "Coste del último día"
+      },
+      "cycle_days": {
+        "name": "Días del ciclo de facturación"
+      },
+      "cycle_energy": {
+        "name": "Energía del ciclo de facturación"
+      },
+      "cycle_cost": {
+        "name": "Coste del ciclo de facturación"
+      },
+      "projected_bill": {
+        "name": "Factura estimada"
+      },
+      "last_bill_amount": {
+        "name": "Importe de la última factura"
+      },
+      "last_bill_energy": {
+        "name": "Energía de la última factura"
+      },
+      "data_status": {
+        "name": "Estado de los datos",
+        "state": {
+          "ok": "OK",
+          "incomplete": "Esperando a que el portal cargue un día",
+          "portal_error": "Error del portal, reintentando"
+        }
+      },
+      "next_update": {
+        "name": "Próxima actualización"
+      }
     }
   }
 }

@@ -192,6 +192,12 @@ async def test_setup_creates_sensors(hass, entry, portal, stats):
     assert bill.attributes["period_start"] == "2026-11-04"
     assert bill.attributes["due"] == "2026-12-25"
     assert by_key["Example Co-op Last bill energy"].state == "683"
+    assert cost.state == f"{42 * 96.92 / 683:.2f}"  # money in whole cents
+    status = by_key["Example Co-op Data status"]
+    assert status.state == "ok"
+    assert status.attributes["pending_day"] is None
+    assert "next_update" in status.attributes and "last_success" in status.attributes
+    assert by_key["Example Co-op Next update"].attributes["device_class"] == "timestamp"
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 
@@ -304,7 +310,7 @@ async def test_transient_error_keeps_last_data_and_retries_soon(hass, entry, por
     portal.daily.side_effect = _ClientError("500, message='Internal Server Error'")
     intervals = []
     for _ in range(4):
-        assert await coordinator._async_update_data() is good
+        assert (await coordinator._async_update_data()).latest == good.latest
         intervals.append(coordinator.update_interval)
     assert TRANSIENT_RETRY == (_td(minutes=15), _td(minutes=30), _td(minutes=60))
     assert intervals == [_td(minutes=15), _td(minutes=30), _td(minutes=60), _td(minutes=60)]
@@ -365,3 +371,40 @@ async def test_after_restart_stored_data_older_than_stale_after_goes_unavailable
     later = coord_mod._now() + STALE_AFTER + _td(minutes=1)
     with patch.object(coord_mod, "_now", return_value=later), pytest.raises(UpdateFailed):
         await restarted._async_update_data()
+
+
+def _with_pending_yesterday(first, last):
+    rows = days(first, last - timedelta(days=1))
+    return rows + [DailyReading(last, Decimal("0"), None, None, None, None, None, None, None, pending=True)]
+
+
+async def test_pending_day_is_ignored_and_reported(hass, entry, portal, stats):
+    portal.daily.side_effect = _with_pending_yesterday
+    coordinator = await _coordinator(hass, entry)
+    now = coord_mod._now()
+    with patch.object(coord_mod, "_now", return_value=now):
+        data = await coordinator._async_update_data()
+    yesterday = TODAY - timedelta(days=1)
+    assert data.latest.day == yesterday - timedelta(days=1)
+    assert data.status == "incomplete"
+    assert data.pending_day == yesterday
+    assert data.next_update == now + coordinator.update_interval
+    assert data.last_success == now
+
+
+async def test_status_ok_when_nothing_pending(hass, entry, portal, stats):
+    coordinator = await _coordinator(hass, entry)
+    data = await coordinator._async_update_data()
+    assert data.status == "ok" and data.pending_day is None and data.last_error is None
+
+
+async def test_portal_error_is_reported_with_next_retry(hass, entry, portal, stats):
+    coordinator = await _ok_then(hass, entry)
+    portal.daily.side_effect = _ClientError("500, message='Internal Server Error'")
+    now = coord_mod._now()
+    with patch.object(coord_mod, "_now", return_value=now):
+        data = await coordinator._async_update_data()
+    assert data.status == "portal_error"
+    assert "500" in data.last_error
+    assert data.next_update == now + _td(minutes=15)
+    assert data.latest == coordinator.data.latest

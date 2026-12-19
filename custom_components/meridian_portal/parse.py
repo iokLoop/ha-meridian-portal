@@ -113,16 +113,19 @@ def daily(body: str) -> list[DailyReading]:
         grid = _decimal(row.get("USEDFROMGRID"))
         if grid is not None and grid != kwh:
             raise PortalDataError("The meter reports net energy; only grid import is supported")
+        meter_reading = _decimal(row.get("ENDREADING"))
         readings.append(DailyReading(
             day=_date(str(row["DAILYTIMESTAMPFORMAT"])),
             kwh=kwh,
-            meter_reading=_decimal(row.get("ENDREADING")),
+            meter_reading=meter_reading,
             avg_temp=_float(row.get("AVG_TEMP")),
             max_temp=_float(row.get("MAX_TEMP")),
             min_temp=_float(row.get("MIN_TEMP")),
             heating_degree_days=_float(row.get("H_DEGREE_DAY")),
             cooling_degree_days=_float(row.get("C_DEGREE_DAY")),
             average_usage=_decimal(row.get("AVERAGEUSAGE")),
+            # A day the portal lists before loading it: 0 kWh and no meter reading.
+            pending=kwh == 0 and meter_reading is None,
         ))
     return readings
 

@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -50,6 +51,27 @@ def _cycle_value(field: str) -> Callable[[MeridianData], Any]:
     return lambda data: getattr(data.cycle, field) if data.cycle else None
 
 
+CENT = Decimal("0.01")
+
+
+def _money(fn: Callable[[MeridianData], Any]) -> Callable[[MeridianData], Any]:
+    """Money in whole cents: never "0E-28" or 28 decimals."""
+    def value(data: MeridianData) -> Any:
+        amount = fn(data)
+        return None if amount is None else Decimal(amount).quantize(CENT, rounding=ROUND_HALF_UP)
+    return value
+
+
+def _iso(value: Any) -> str | None:
+    return value.isoformat() if value is not None else None
+
+
+def _status(data: MeridianData) -> dict[str, Any]:
+    return {"pending_day": _iso(data.pending_day), "last_loaded_day": _iso(data.latest.day if data.latest else None),
+            "last_success": _iso(data.last_success), "next_update": _iso(data.next_update),
+            "last_error": data.last_error}
+
+
 def _latest(field: str) -> Callable[[MeridianData], Any]:
     return lambda data: getattr(data.latest, field) if data.latest else None
 
@@ -86,7 +108,7 @@ SENSORS = (
     MeridianSensorDescription(key="last_day_cost", translation_key="last_day_cost",
                               device_class=SensorDeviceClass.MONETARY, native_unit_of_measurement="USD",
                               suggested_display_precision=2,
-                              value=lambda d: d.latest.kwh * d.rate if d.latest and d.rate else None,
+                              value=_money(lambda d: d.latest.kwh * d.rate if d.latest and d.rate else None),
                               attributes=lambda d: {**_day(d), "rate": round(float(d.rate), 4)} if d.rate else _day(d)),
     MeridianSensorDescription(key="cycle_days", translation_key="cycle_days",
                               native_unit_of_measurement=UnitOfTime.DAYS,
@@ -98,11 +120,11 @@ SENSORS = (
     MeridianSensorDescription(key="cycle_cost", translation_key="cycle_cost",
                               device_class=SensorDeviceClass.MONETARY, native_unit_of_measurement="USD",
                               suggested_display_precision=2,
-                              value=_cycle_value("cost"), attributes=_cycle),
+                              value=_money(_cycle_value("cost")), attributes=_cycle),
     MeridianSensorDescription(key="projected_bill", translation_key="projected_bill",
                               device_class=SensorDeviceClass.MONETARY, native_unit_of_measurement="USD",
                               suggested_display_precision=2,
-                              value=_cycle_value("projected"), attributes=_cycle),
+                              value=_money(_cycle_value("projected")), attributes=_cycle),
     MeridianSensorDescription(key="last_bill_amount", translation_key="last_bill_amount",
                               device_class=SensorDeviceClass.MONETARY, native_unit_of_measurement="USD",
                               value=lambda d: d.bill.amount if d.bill else None, attributes=_bill),
@@ -110,6 +132,12 @@ SENSORS = (
                               device_class=SensorDeviceClass.ENERGY,
                               native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
                               value=lambda d: d.bill.kwh if d.bill else None, attributes=_bill),
+    MeridianSensorDescription(key="data_status", translation_key="data_status",
+                              device_class=SensorDeviceClass.ENUM, options=["ok", "incomplete", "portal_error"],
+                              value=lambda d: d.status, attributes=_status),
+    MeridianSensorDescription(key="next_update", translation_key="next_update",
+                              device_class=SensorDeviceClass.TIMESTAMP,
+                              value=lambda d: d.next_update, attributes=lambda d: {}),
 )
 
 

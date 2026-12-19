@@ -258,3 +258,23 @@ def test_daily_total_is_rounded_to_whole_kwh():
     h.merge_hourly(B, hours(B, "1.725"), True)   # 41.4: missing 0.6 kWh, still loading
     assert h.matches_daily(A) is True
     assert h.matches_daily(B) is False
+
+
+def _placeholder(day):
+    return DailyReading(day, Decimal("0"), None, None, None, None, None, None, None, pending=True)
+
+
+def test_pending_day_is_not_merged():
+    h = History()
+    assert h.merge_daily([_placeholder(date(2026, 12, 18))]) is False
+    assert date(2026, 12, 18) not in h.daily
+
+
+def test_stored_placeholder_is_dropped_on_load():
+    stored = {"daily": [{"day": "2026-12-18", "kwh": "0", "meter_reading": None, "avg_temp": None,
+                         "max_temp": None, "min_temp": None, "heating_degree_days": None,
+                         "cooling_degree_days": None, "average_usage": None}],
+              "hourly": {}, "complete": ["2026-12-18"], "attempts": {}}
+    h = History.from_dict(stored)
+    assert date(2026, 12, 18) not in h.daily
+    assert date(2026, 12, 18) not in h.complete

@@ -93,6 +93,17 @@
       },
       "last_bill_energy": {
         "name": "Last bill energy"
+      },
+      "data_status": {
+        "name": "Data status",
+        "state": {
+          "ok": "OK",
+          "incomplete": "Waiting for the portal to load a day",
+          "portal_error": "Portal error, retrying"
+        }
+      },
+      "next_update": {
+        "name": "Next update"
       }
     }
   }

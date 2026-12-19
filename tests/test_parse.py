@@ -206,3 +206,19 @@ def test_bills_read_trailing_minus_as_credit():
 def test_no_data_text_is_a_missing_value(text):
     from custom_components.meridian_portal.parse import _decimal
     assert _decimal(text) is None
+
+
+def test_placeholder_day_is_marked_pending():
+    """Owen lists a day before it is loaded: 0 kWh, no meter reading, "No data" weather."""
+    body = _wrap(Items=[
+        {"DAILYTIMESTAMPFORMAT": "12/17/2026", "TOTALENERGY": "44", "ENDREADING": "38127", "AVG_TEMP": "35"},
+        {"DAILYTIMESTAMPFORMAT": "12/18/2026", "TOTALENERGY": "0", "AVG_TEMP": "No data", "MAX_TEMP": "No data"},
+    ])
+    real, placeholder = parse.daily(body)
+    assert not real.pending
+    assert placeholder.pending and placeholder.day == date(2026, 12, 18)
+
+
+def test_zero_kwh_day_with_a_meter_reading_is_real():
+    body = _wrap(Items=[{"DAILYTIMESTAMPFORMAT": "12/18/2026", "TOTALENERGY": "0", "ENDREADING": "38127"}])
+    assert not parse.daily(body)[0].pending

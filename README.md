@@ -22,6 +22,12 @@ Other co-ops on the same portal should work by entering their portal address.
 Data comes from the portal, so it is **not real time**: the co-op usually publishes the previous day.
 The integration checks every 6 hours.
 
+- **Data status** and **Next update** sensors: `ok`, `incomplete` (the portal lists a day it has not loaded
+  yet: 0 kWh and no meter reading; that day is ignored and the last loaded day is shown, see the
+  `pending_day` attribute) or `portal_error` (the portal failed; the last data is kept and the update is
+  retried after 15, 30 and then 60 minutes, see `last_error`). Sensors go unavailable only if the portal keeps
+  failing for more than 24 hours.
+
 ## Does my co-op use Meridian?
 Open your co-op's "pay bill" or "my account" site. If the address contains `/onlineportal/` and the
 page footer says **"Copyright … Meridian Cooperative"**, it is a Meridian portal.
