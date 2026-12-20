@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.6 (2026-12-20)
+
+- When the portal answers a data request with a server error (5xx), sign in again with a fresh session once before giving up. A stale session could keep getting 500 errors for a whole day while a new sign-in worked.
+
 ## 0.1.5 (2026-12-19)
 
 - Days the portal lists before loading them (0 kWh, no meter reading, "No data" weather) are ignored instead of

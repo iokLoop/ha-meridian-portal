@@ -53,12 +53,21 @@ class Response:
         return False
 
 
+class CookieJar:
+    def __init__(self):
+        self.cleared = 0
+
+    def clear(self):
+        self.cleared += 1
+
+
 class FakeSession:
     """Answers requests in order; each entry is (method, path, status, body, location)."""
 
     def __init__(self, script):
         self.script = list(script)
         self.calls = []
+        self.cookie_jar = CookieJar()
 
     def request(self, method, url, allow_redirects=True, **kwargs):
         assert allow_redirects is False
@@ -216,3 +225,25 @@ async def test_bills_open_history_page_again_after_relogin():
     ])
     assert await client(session).bills() == []
     assert session.script == []
+
+
+async def test_server_error_starts_a_fresh_session_once():
+    """A stale portal session can answer 500 for a day; a fresh sign-in fixes it."""
+    session = FakeSession(login_script() + [
+        ("POST", portal.API + "GetDailyUsageData", 500, "", None),
+        *login_script(),
+        ("POST", portal.API + "GetDailyUsageData", 200, daily_body(), None),
+    ])
+    assert len(await client(session).daily(date(2026, 12, 16), date(2026, 12, 16))) == 1
+    assert session.cookie_jar.cleared == 1
+    assert session.script == []
+
+
+async def test_server_error_twice_is_data_error():
+    session = FakeSession(login_script() + [
+        ("POST", portal.API + "GetDailyUsageData", 500, "", None),
+        *login_script(),
+        ("POST", portal.API + "GetDailyUsageData", 500, "", None),
+    ])
+    with pytest.raises(portal.parse.PortalDataError):
+        await client(session).daily(date(2026, 12, 16), date(2026, 12, 16))

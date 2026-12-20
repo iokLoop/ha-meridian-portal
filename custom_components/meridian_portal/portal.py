@@ -35,6 +35,10 @@ class PortalAuthError(Exception):
     """Sign-in failed, was declined, or needs interactive verification (MFA/captcha)."""
 
 
+class PortalServerError(parse.PortalDataError):
+    """The portal answered with a server error (5xx)."""
+
+
 class PortalAccountMismatch(PortalAuthError):
     """The portal signed in to a different account than the one configured."""
 
@@ -94,6 +98,8 @@ class MeridianPortal:
                     url = urljoin(url, location)
                     method, kwargs = "GET", {}
                     continue
+                if response.status >= 500:
+                    raise PortalServerError(f"The portal returned HTTP {response.status}")
                 response.raise_for_status()
                 return URL(str(response.url)), await response.text()
         raise PortalAuthError("The portal redirected too many times")
@@ -136,10 +142,18 @@ class MeridianPortal:
             ids = await self.account()
             if open_first:
                 await self._request("GET", open_first)
-            url, body = await self._request(
-                "POST", path, json=payload(ids),
-                headers={"Origin": self.origin, "X-Requested-With": "XMLHttpRequest"},
-            )
+            try:
+                url, body = await self._request(
+                    "POST", path, json=payload(ids),
+                    headers={"Origin": self.origin, "X-Requested-With": "XMLHttpRequest"},
+                )
+            except PortalServerError:
+                # A stale portal session can keep answering 500 while a fresh sign-in works.
+                if attempt:
+                    raise
+                self._session.cookie_jar.clear()
+                self._ids = None
+                continue
             try:
                 if _same_path(url, LOGIN_PATH):
                     raise parse.SessionExpired
