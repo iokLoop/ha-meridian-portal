@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.8 (2026-12-22)
+
+- German translation (thanks @lejacobdev, #1).
+
 ## 0.1.7 (2026-12-22)
 
 - CI: pin `habluetooth<10` for the test environment.
