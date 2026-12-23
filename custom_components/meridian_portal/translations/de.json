@@ -1,0 +1,110 @@
+{
+    "config": {
+        "step": {
+            "user": {
+                "title": "Meridian-Mitgliederportal",
+                "description": "Melde dich mit denselben Zugangsdaten wie auf der Website oder in der App deiner Genossenschaft an. Falls deine Genossenschaft fehlt, wähle „Other Meridian portal“ und gib die Adresse ein (z. B. {example_url}).",
+                "data": {
+                    "portal": "Genossenschaft",
+                    "url": "Portaladresse (nur bei „Other Meridian portal“)",
+                    "username": "Benutzername",
+                    "password": "Passwort"
+                }
+            },
+            "reauth_confirm": {
+                "title": "Erneut anmelden",
+                "description": "Das Portal hat die gespeicherten Zugangsdaten abgelehnt oder eine Bestätigung angefordert. Falls ein Code erforderlich ist, melde dich zuerst auf der Website der Genossenschaft an. Gib dann hier deine Zugangsdaten ein.",
+                "data": {
+                    "username": "Benutzername",
+                    "password": "Passwort"
+                }
+            }
+        },
+        "error": {
+            "invalid_url": "Gib die vollständige Portaladresse mit https ein.",
+            "invalid_auth": "Anmeldung fehlgeschlagen. Wiederholte Fehlversuche können eine CAPTCHA-Abfrage auslösen oder das Konto sperren.",
+            "invalid_auth_alternate": "Anmeldung fehlgeschlagen. Falls dein Benutzername eine Kontonummer ist, versuche es mit {alternate}. Wiederholte Fehlversuche können eine CAPTCHA-Abfrage auslösen oder das Konto sperren.",
+            "cannot_connect": "Das Portal ist nicht erreichbar.",
+            "unavailable_data": "Anmeldung erfolgreich, aber die Integration kann die vom Portal gelieferten Verbrauchsdaten nicht verarbeiten."
+        },
+        "abort": {
+            "already_configured": "Dieses Konto ist bereits eingerichtet.",
+            "reauth_successful": "Erneut angemeldet.",
+            "wrong_account": "Diese Zugangsdaten gehören zu einem anderen Konto."
+        }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "title": "Optionen für das Meridian-Portal",
+                "data": {
+                    "timezone": "Zeitzone des Zählers",
+                    "hourly_backfill_days": "Anzahl der Tage für den stündlichen Datenabruf (0–90)"
+                }
+            }
+        },
+        "error": {
+            "invalid_timezone": "Unbekannte Zeitzone. Verwende eine Bezeichnung wie America/New_York."
+        }
+    },
+    "entity": {
+        "sensor": {
+            "last_day_energy": {
+                "name": "Energieverbrauch am letzten Tag"
+            },
+            "meter_reading": {
+                "name": "Zählerstand"
+            },
+            "average_temperature": {
+                "name": "Durchschnittstemperatur"
+            },
+            "high_temperature": {
+                "name": "Höchsttemperatur"
+            },
+            "low_temperature": {
+                "name": "Tiefsttemperatur"
+            },
+            "heating_degree_days": {
+                "name": "Heizgradtage"
+            },
+            "cooling_degree_days": {
+                "name": "Kühlgradtage"
+            },
+            "average_usage": {
+                "name": "Durchschnittlicher Tagesverbrauch"
+            },
+            "last_day_cost": {
+                "name": "Kosten am letzten Tag"
+            },
+            "cycle_days": {
+                "name": "Tage im Abrechnungszeitraum"
+            },
+            "cycle_energy": {
+                "name": "Energieverbrauch im Abrechnungszeitraum"
+            },
+            "cycle_cost": {
+                "name": "Kosten im Abrechnungszeitraum"
+            },
+            "projected_bill": {
+                "name": "Voraussichtlicher Rechnungsbetrag"
+            },
+            "last_bill_amount": {
+                "name": "Letzter Rechnungsbetrag"
+            },
+            "last_bill_energy": {
+                "name": "Energieverbrauch laut letzter Rechnung"
+            },
+            "data_status": {
+                "name": "Datenstatus",
+                "state": {
+                    "ok": "OK",
+                    "incomplete": "Warten auf die Tagesdaten des Portals",
+                    "portal_error": "Portalfehler, erneuter Versuch läuft"
+                }
+            },
+            "next_update": {
+                "name": "Nächste Aktualisierung"
+            }
+        }
+    }
+}
