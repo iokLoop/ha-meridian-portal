@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.7 (2026-12-22)
+
+- German translation (thanks @lejacobdev, #1).
+- CI: pin `habluetooth<10` for the test environment.
+
 ## 0.1.6 (2026-12-20)
 
 - When the portal answers a data request with a server error (5xx), sign in again with a fresh session once before giving up. A stale session could keep getting 500 errors for a whole day while a new sign-in worked.
